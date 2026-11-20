@@ -15,7 +15,7 @@ local({
   threads <- as.integer(threads)
   library(ipcHD)
 
-  # Paper settings. s=6 follows the stated count, NOT ceiling(log(150))=5.
+  # Paper settings. The stated s=6 also equals ceiling(log(150)).
   n <- 150L
   dimensions <- switch(mode, full=c(20L,50L,100L,200L,500L),
                        course=c(20L,50L,100L,200L), quick=20L)

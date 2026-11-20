@@ -1,0 +1,2 @@
+"tests","folds","candidates","original_serial_tests","max_serial_score_error","tolerance","micro_error","max_all_error","max_selected_error","max_screen_scale_error","max_holdout_scale_error","max_heldout_error","max_stat_error","max_p_error"
+16,32,6161600,2,1.18793863634892e-14,1e-10,6.10622663543836e-15,4.954786581024e-13,1.45439216225896e-14,0,0,8.61463678170082e-15,4.46309655899313e-13,1.34392497130875e-13

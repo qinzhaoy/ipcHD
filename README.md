@@ -66,6 +66,8 @@ Rscript experiments/simulate_paper.R full 4 results/simulation-full-new
 
 模型 III 在 $d=500$ 时，IPC-RCV 的经验功效为 8.0%，论文表 2 为 88%。运行 `Rscript experiments/diagnose_screening.R` 可重做漏选诊断和一个高维样本的原串行核对。诊断逐折记录真实匹配分数、前六名的最低分、真实信号入选情况和已知信号时的留出检验结果。诊断记录见 `results/screening-diagnosis/`。
 
+运行 `Rscript experiments/audit_screening.R` 可独立复核筛选。纯 R 参考实现按论文的互异索引求和计算得分，分别核对 16 个已存档模拟、32 折的全部候选得分、前六对、尺度、留出统计量和最终 p 值。模型 III、IV 在 500 维的首个样本另用原串行筛选核对。结果见 `results/screening-audit/`。复核验证的是项目所记录的模拟设置和实现，作者的完整实验设置仍待查证。
+
 ## 项目分工、来源与 AI 使用
 
 - 队友（姓名待补）完成三个统计函数、RcppArmadillo 串行核心、小样本参考与检查，以及论文模拟和展示初稿。
