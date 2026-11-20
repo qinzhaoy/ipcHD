@@ -68,6 +68,10 @@ Rscript experiments/simulate_paper.R full 4 results/simulation-full-new
 
 运行 `Rscript experiments/audit_screening.R` 可独立复核筛选。纯 R 参考实现按论文的互异索引求和计算得分，分别核对 16 个已存档模拟、32 折的全部候选得分、前六对、尺度、留出统计量和最终 p 值。模型 III、IV 在 500 维的首个样本另用原串行筛选核对。结果见 `results/screening-audit/`。复核验证的是项目所记录的模拟设置和实现，作者的完整实验设置仍待查证。
 
+运行 `Rscript experiments/audit_simulation.R` 可核对模拟生成与汇总。脚本从队友的 `../test/simulate_paper.R` 提取实际生成器，以独立 AR(1) 递推生成相同随机输入下的 40 组数据，并核对全部 8,000 条拒绝标记、40 格汇总和种子唯一性。结果见 `results/simulation-audit/`。在本次明确记录的模型设定下，检查通过。
+
+运行 `Rscript experiments/audit_preprocessing.R 新目录` 可做预处理敏感性实验。使用原实验中模型 I、III、IV 在 500 维的前 50 次数据和分割，比较原始数据、按已知总体均值中心化、样本中心化及样本标准化，共 600 次 IPC-RCV 调用。模型 III 的经验功效依次为 4%、6%、12%、8%，模型 IV 为 38%、28%、42%、44%。原始数据一列是这 50 次子样本的结果，与 200 次完整模拟的结果须分别解读。替代预处理采用全样本操作，作为探索性设置对照；作者实际预处理仍待核实。原始记录和 Wilson 区间见 `results/preprocessing-audit/`。
+
 ## 项目分工、来源与 AI 使用
 
 - 队友（姓名待补）完成三个统计函数、RcppArmadillo 串行核心、小样本参考与检查，以及论文模拟和展示初稿。
