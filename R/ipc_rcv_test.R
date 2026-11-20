@@ -1,4 +1,3 @@
-# Standalone serial implementation; load with load_functions.R.
 # IPC test with refitted cross-validation and pair screening
 #
 # Parameters x, y, sigma2_x, sigma2_y, max_memory_mb: see ipc_estimate.R.
@@ -24,13 +23,14 @@
 #   Pure interaction dependence with independent margins may evade screening.
 #   Small selected dimensions do not guarantee accurate normal calibration.
 # references: Zhang and Zhu (2024), doi:10.1093/biomet/asad070,
-#   Algorithm 1 and Theorem 6. See README.txt for conventions.
+#   Algorithm 1 and Theorem 6.
 # examples: # set.seed(9)
 # x <- matrix(rnorm(600),60,10)
 # y <- x^2 + matrix(rnorm(600),60,10)
 # ipc_rcv_test(x,y,s=4,seed=42)
-ipc_rcv_test <- function(x,y,s=NULL,seed=NULL,split=NULL,
-                         sigma2_x=NULL,sigma2_y=NULL,max_memory_mb=512) {
+ipc_rcv_test <- function(x, y, s = NULL, seed = NULL, split = NULL,
+                         sigma2_x = NULL, sigma2_y = NULL, max_memory_mb = 512,
+                         threads = 1L, screening = c("cached", "reference")) {
   data.name <- paste(paste(deparse(substitute(x)), collapse=" "), "and",
                      paste(deparse(substitute(y)), collapse=" "))
   data <- .ipc_data(x,y,max_memory_mb); x <- data$x; y <- data$y
@@ -40,13 +40,22 @@ ipc_rcv_test <- function(x,y,s=NULL,seed=NULL,split=NULL,
   maximum <- as.double(ncol(x))*ncol(y)
   if (is.null(s)) s <- min(ceiling(log(n)),maximum)
   s <- .ipc_count(s,maximum)
+  screening <- match.arg(screening)
+  .ipc_positive(threads, "threads")
+  if (threads != floor(threads) || threads > .Machine$integer.max)
+    stop("threads must be a positive integer.", call. = FALSE)
+  threads <- as.integer(threads)
+  # Reserve memory for the dense workspace and the selected-pair output.
+  budget_bytes <- (max_memory_mb - data$memory_mb) * 1024^2 - 80 * s
+  if (budget_bytes < 0)
+    stop("Estimated screening output exceeds max_memory_mb.", call. = FALSE)
   if (!is.null(sigma2_x)) .ipc_positive(sigma2_x,"sigma2_x")
   if (!is.null(sigma2_y)) .ipc_positive(sigma2_y,"sigma2_y")
   labels <- .ipc_split(n,seed,split)
   one_fold <- function(train_label) {
     train <- which(labels==train_label); test <- which(labels!=train_label)
     selected <- .ipc_screen(x[train,,drop=FALSE],y[train,,drop=FALSE],s,
-                            sigma2_x,sigma2_y)
+                            sigma2_x, sigma2_y, screening, threads, budget_bytes)
     result <- .ipc_compute(x[test,selected$x,drop=FALSE],
                            y[test,selected$y,drop=FALSE],sigma2_x,sigma2_y)
     list(train=train,test=test,selected=selected,estimate=result)

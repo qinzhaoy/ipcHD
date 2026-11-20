@@ -53,19 +53,28 @@
     stop("s must be a positive integer no larger than p*q.", call. = FALSE)
   as.integer(s)
 }
-.ipc_screen <- function(x,y,s,sigma2_x=NULL,sigma2_y=NULL) {
-  scales <- function(z, supplied, name) {
-    constant <- .ipc_constant(z)
-    vapply(seq_len(ncol(z)), function(j) {
-      if (constant[j]) return(NA_real_)
-      .ipc_scale(z[,j,drop=FALSE],supplied,name)
-    }, numeric(1))
+.ipc_scales <- function(z, supplied, name) {
+  constant <- .ipc_constant(z)
+  vapply(seq_len(ncol(z)), function(j) {
+    if (constant[j]) return(NA_real_)
+    .ipc_scale(z[,j,drop=FALSE],supplied,name)
+  }, numeric(1))
+}
+.ipc_screen <- function(x, y, s, sigma2_x = NULL, sigma2_y = NULL,
+                        screening = "cached", threads = 1L, budget_bytes = 0) {
+  sx <- .ipc_scales(x, sigma2_x, "sigma2_x")
+  sy <- .ipc_scales(y, sigma2_y, "sigma2_y")
+  result <- if (screening == "reference") {
+    list(pairs = ipc_cpp_screen_reference(x, y, sx, sy, s), engine = "reference",
+         threads_used = 1L, extra_memory_mb = 0)
+  } else {
+    ipc_cpp_screen_cached(x, y, sx, sy, s, budget_bytes, threads)
   }
-  sx <- scales(x,sigma2_x,"sigma2_x")
-  sy <- scales(y,sigma2_y,"sigma2_y")
-  pairs <- ipc_cpp_screen(x,y,sx,sy,s)
+  pairs <- result$pairs
   list(pairs=pairs,x=sort(unique(pairs$x)),y=sort(unique(pairs$y)),
-       sigma2_x=sx,sigma2_y=sy)
+       sigma2_x=sx, sigma2_y=sy,
+       screening=list(engine=result$engine, threads_used=result$threads_used,
+                      extra_memory_mb=result$extra_memory_mb))
 }
 .ipc_split <- function(n, seed, split) {
   if (!is.null(split)) {

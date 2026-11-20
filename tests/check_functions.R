@@ -1,7 +1,5 @@
-# Numerical checks for the serial functions; no testthat/package build needed.
-# Run from this directory with: Rscript check_functions.R
-source("load_functions.R")
-load_ipc_functions()
+# Numerical checks for the installed package.
+library(ipcHD)
 source("reference.R")
 internal <- environment(ipc_estimate)
 kernel <- get("ipc_cpp_kernel",envir=internal)
@@ -42,7 +40,7 @@ pairs <- expand.grid(x=seq_len(ncol(xx)),y=seq_len(ncol(yy)))
 pairs$ipc2 <- vapply(seq_len(nrow(pairs)),function(i)
   ipc_estimate(xx[,pairs$x[i]],yy[,pairs$y[i]])$ipc2,numeric(1))
 pairs <- pairs[order(-pairs$ipc2,pairs$x,pairs$y),]
-close(as.matrix(screen(xx,yy,4)$pairs),as.matrix(head(pairs,4)))
+close(as.matrix(screen(xx,yy,4,screening="reference")$pairs),as.matrix(head(pairs,4)))
 
 # Seed preservation, cross-split calculation, and exchanging fold labels.
 old_rng <- .Random.seed
@@ -79,4 +77,37 @@ errors(ipc_estimate(replace(x,1,NA),y),"finite")
 errors(ipc_rcv_test(x[-1,],y[-1,]),"even")
 errors(ipc_rcv_test(x,y,s=21),"p\\*q")
 errors(ipc_rcv_test(x,y,s=3,seed=1,split=rep(1:2,12)),"either")
-cat("All standalone numerical checks passed.\n")
+errors(ipc_rcv_test(x,y,s=3,threads=1.5),"positive integer")
+
+# Same scores and selected pairs across cache sizes and thread counts.
+# Duplicate columns exercise ties and constant columns exercise exclusion.
+sx <- cbind(x[, 1], x, x[, 1], 1)
+sy <- cbind(y, y[, 1], 2)
+split <- rep(1:2, each=12)
+base_mb <- (96 * 24^2 + 24 * 24 * (ncol(sx) + ncol(sy) + 2)) / 1024^2
+reference <- ipc_rcv_test(sx,sy,s=6,split=split,screening="reference")
+serial <- ipc_rcv_test(sx,sy,s=6,split=split,threads=1L)
+parallel <- ipc_rcv_test(sx,sy,s=6,split=split,threads=4L)
+blocked <- ipc_rcv_test(sx,sy,s=6,split=split,threads=4L,
+                        max_memory_mb=base_mb+3500/1024^2)
+fallback <- ipc_rcv_test(sx,sy,s=6,split=split,threads=4L,
+                         max_memory_mb=base_mb+800/1024^2)
+stopifnot(blocked$details$fold1$selected$screening$engine == "cached",
+          blocked$details$fold1$selected$screening$extra_memory_mb <
+            serial$details$fold1$selected$screening$extra_memory_mb,
+          fallback$details$fold1$selected$screening$engine == "reference")
+for (result in list(serial, parallel, blocked, fallback)) {
+  close(result$statistic, reference$statistic)
+  close(result$p.value, reference$p.value)
+  for (fold in c("fold1", "fold2")) {
+    actual <- result$details[[fold]]$selected$pairs
+    expected <- reference$details[[fold]]$selected$pairs
+    stopifnot(identical(actual[c("x","y")], expected[c("x","y")]))
+    close(actual$ipc2, expected$ipc2, tol=1e-12)
+    if (result$details[[fold]]$selected$screening$engine == "cached")
+      stopifnot(identical(actual, serial$details[[fold]]$selected$pairs))
+  }
+}
+errors(ipc_rcv_test(sx,sy,s=ncol(sx)*ncol(sy),split=split),
+       "Fewer than s eligible")
+cat("All IPC numerical checks passed.\n")

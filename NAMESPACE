@@ -1,0 +1,5 @@
+useDynLib(ipcHD, .registration = TRUE)
+importFrom(Rcpp, evalCpp)
+export(ipc_estimate)
+export(ipc_test)
+export(ipc_rcv_test)

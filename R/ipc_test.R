@@ -1,4 +1,3 @@
-# Standalone serial implementation; load with load_functions.R.
 # High-dimensional IPC independence test
 #
 # Parameters x, y, sigma2_x, sigma2_y, max_memory_mb: see ipc_estimate.R.

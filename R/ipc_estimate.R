@@ -1,4 +1,3 @@
-# Standalone serial implementation; load with load_functions.R.
 # Estimate squared improved projection covariance and correlation
 #
 # param: x,y Paired finite numeric matrices or numeric data frames; rows are
