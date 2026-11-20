@@ -1,0 +1,9 @@
+n=150; p=q=500; s=6; the archived data and split seeds are reused.
+Replications per model: 200
+Conventions: pooled_screen
+baseline: marginal median squared scales; U screening and U held-out estimates.
+v_screen: V centering and normalization for screening; U held-out estimates.
+fixed_one: squared scale 1 for all marginal and held-out calculations.
+pooled_screen: training-half joint squared-norm medians for all marginal scores;
+held-out estimation recomputes joint scales on the selected held-out columns.
+These conventions are diagnostic alternatives; author settings are unverified.

@@ -1,0 +1,4 @@
+"model","convention","n_trials","rejections","rate","ci_low","ci_high","matched_folds"
+"I","pooled_screen",200,10,0.05,0.0273826456007639,0.089578148138776,0
+"III","pooled_screen",200,192,0.96,0.923067931799067,0.979594367933848,400
+"IV","pooled_screen",200,181,0.905,0.856398388351801,0.938336897282613,400

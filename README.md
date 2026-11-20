@@ -72,6 +72,14 @@ Rscript experiments/simulate_paper.R full 4 results/simulation-full-new
 
 运行 `Rscript experiments/audit_preprocessing.R 新目录` 可做预处理敏感性实验。使用原实验中模型 I、III、IV 在 500 维的前 50 次数据和分割，比较原始数据、按已知总体均值中心化、样本中心化及样本标准化，共 600 次 IPC-RCV 调用。模型 III 的经验功效依次为 4%、6%、12%、8%，模型 IV 为 38%、28%、42%、44%。原始数据一列是这 50 次子样本的结果，与 200 次完整模拟的结果须分别解读。替代预处理采用全样本操作，作为探索性设置对照；作者实际预处理仍待核实。原始记录和 Wilson 区间见 `results/preprocessing-audit/`。
 
+运行 `Rscript experiments/audit_conventions.R 新目录 20` 可对照 U/V 筛选、固定尺度与整组尺度。V 统计量只替换筛选得分，留出估计仍使用 U 统计量。该 20 次诊断没有发现 V 筛选或固定尺度 1 能解释功效差距，但发现整组筛选尺度会显著改变结果。
+
+运行 `Rscript experiments/audit_conventions.R results/pooled-scale-audit 200 pooled_screen` 可复现整组尺度对照。该设置对每个训练半样本，先分别计算整组 X、Y 的行平方范数中位数，将这两个尺度用于所有边际变量对评分；留出步骤按入选列重算尺度。数据、分割、前六对数量及检验校准与原始实验相同。在 500 维的相同 200 次重复中，模型 I 的拒绝率由 6% 变为 5%，模型 III 的功效由 8% 变为 96%，模型 IV 的功效由 47.5% 变为 90.5%。模型 III、IV 的 400 个训练半样本都至少选入一个真实匹配对。记录及 Wilson 区间位于 `results/pooled-scale-audit/`。
+
+对照说明边际筛选使用逐变量尺度或整组尺度是一个会改变统计结果的实现约定。原始代码用的是逐变量尺度。对一维观测，角度核可写为两个 `atan(z/sigma)` 之差的绝对值；当尺度很大时，它趋近于缩放的绝对距离，因此可能显著改变非线性变量对的排名。运行 `Rscript experiments/verify_pooled_scale.R` 用包的原有角度核重新核对三个模型的首尾样本，六例的 p 值最大差为约 `2.22e-16`。诊断用 C++ 核心还通过了小样本的独立 U/V 得分核对。
+
+整组尺度结果与论文表 2 的模型 III 88%、模型 IV 83% 仍有差距。2026 年 11 月 20 日查阅期刊目录和作者主页时，期刊补充材料入口返回访问错误，未取得作者原始实验代码。检索到的第三方 `Chia202/projCorr` 项目声明按正文重建方法，其作者与论文作者不同，采用逐变量尺度，未提供可确认原始实验设置的证据。此处对照结果用于定位差异，作者的实际尺度约定仍待核实。[期刊目录](https://academic.oup.com/biomet/issue/111/3) · [作者主页](https://zhangyaowucp.github.io/) · [第三方实现说明](https://github.com/Chia202/projCorr/blob/c2d751c1f5e91647260084beed465ab3e8233896/README.md)
+
 ## 项目分工、来源与 AI 使用
 
 - 队友（姓名待补）完成三个统计函数、RcppArmadillo 串行核心、小样本参考与检查，以及论文模拟和展示初稿。
