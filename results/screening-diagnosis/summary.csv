@@ -1,0 +1,2 @@
+"trials","folds","folds_with_matched","folds_with_joint_columns","median_best_matched_score","median_top_s_cutoff","full_reference_checks","reject_rate","oracle_reject_rate"
+40,80,22,22,0.185346515123462,0.210043052702812,1,0.05,1

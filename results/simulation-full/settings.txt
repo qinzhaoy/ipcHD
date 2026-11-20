@@ -1,0 +1,15 @@
+List of 14
+ $ mode                    : chr "full"
+ $ n                       : int 150
+ $ dimensions              : int [1:5] 20 50 100 200 500
+ $ repetitions             : int 200
+ $ models                  : chr [1:4] "I" "II" "III" "IV"
+ $ alpha                   : num 0.05
+ $ s                       : int 6
+ $ rho                     : num 0.5
+ $ seed_base               : int 20241119
+ $ threads                 : int 4
+ $ rng                     : chr [1:3] "Mersenne-Twister" "Inversion" "Rejection"
+ $ model_II_III            : chr "Signals in columns 1:3; columns 4:d are noise (interpretation of prose)"
+ $ scales                  : chr "Existing defaults: median row squared norm on each current dataset"
+ $ installed_and_script_md5: chr [1:5] "553e763c70222e7f9d3763ec0590dd0a" "1e9ac3da7d142290bfe98f53b51185d8" "7e62575d771cf6638b3f83ed1b2ae5fa" "93171b8d9a2d0b786ee0f66033e097b0" ...

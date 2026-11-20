@@ -1,22 +1,25 @@
 # Section 4.3 of Zhang & Zhu (2024), doi:10.1093/biomet/asad070.
-# Run from the directory containing load_functions.R:
-#   source("simulate_paper.R")
-# Optional short execution check (NOT a paper experiment):
-#   options(ipc.paper.mode="quick"); source("simulate_paper.R")
-# Then restore: options(ipc.paper.mode="full")
-# Original IPC functions are loaded unchanged. No packages are installed.
+# Run after installing ipcHD: Rscript experiments/simulate_paper.R [mode] [threads] [out]
 
 local({
   run <- function() {
-  mode <- getOption("ipc.paper.mode", "full")
-  if (!mode %in% c("full", "quick")) stop("Mode must be full or quick.")
-  if (!file.exists("load_functions.R"))
-    stop("Set the R working directory to the ipc-functions folder first.")
+  args <- commandArgs(trailingOnly=TRUE)
+  if (length(args) > 3L) stop("Supply at most mode, threads and output directory.")
+  mode <- if (length(args)) args[[1]] else "course"
+  if (!mode %in% c("full", "course", "quick"))
+    stop("Mode must be full, course or quick.")
+  threads <- if (length(args) >= 2L) suppressWarnings(as.numeric(args[[2]])) else 4L
+  if (!is.finite(threads) || threads < 1 || threads != floor(threads) ||
+      threads > .Machine$integer.max)
+    stop("threads must be a positive integer.")
+  threads <- as.integer(threads)
+  library(ipcHD)
 
   # Paper settings. s=6 follows the stated count, NOT ceiling(log(150))=5.
   n <- 150L
-  dimensions <- if (mode == "full") c(20L,50L,100L,200L,500L) else 20L
-  repetitions <- if (mode == "full") 200L else 2L
+  dimensions <- switch(mode, full=c(20L,50L,100L,200L,500L),
+                       course=c(20L,50L,100L,200L), quick=20L)
+  repetitions <- if (mode == "quick") 2L else 200L
   models <- c("I", "II", "III", "IV")
   methods <- c("IPC", "IPC-RCV")
   alpha <- 0.05
@@ -24,27 +27,34 @@ local({
   rho <- 0.5
   seed_base <- 20241119L
 
-  out <- file.path(getwd(), "paper_results", mode)
+  out <- if (length(args) >= 3L) args[[3]] else file.path("results", paste0("simulation-",mode))
   dir.create(out, recursive=TRUE, showWarnings=FALSE)
   raw_path <- file.path(out, "raw_results.csv")
   summary_path <- file.path(out, "summary.csv")
   table_path <- file.path(out, "rejection_table.csv")
   log_path <- file.path(out, "run_log.txt")
-  log_message <- function(...) {
+  log_message <- function(..., display=TRUE) {
     line <- paste0(format(Sys.time(), "%Y-%m-%d %H:%M:%S"), " | ", paste0(...,collapse=""))
-    cat(line, "\n")
     cat(line, "\n", file=log_path, append=TRUE)
-    flush.console()
+    if (display) {
+      cat(line, "\n")
+      flush.console()
+    }
   }
 
-  source_files <- c("load_functions.R","ipc_helpers.R","ipc_backend.cpp",
-                    "ipc_estimate.R","ipc_test.R","ipc_rcv_test.R")
+  package_dir <- system.file(package="ipcHD")
+  installed_files <- c(file.path(package_dir, "DESCRIPTION"),
+    list.files(file.path(package_dir,"libs"), pattern="\\.(dll|so)$",
+               recursive=TRUE, full.names=TRUE),
+    list.files(file.path(package_dir,"R"), pattern="\\.rd[bx]$", full.names=TRUE))
+  script <- grep("^--file=", commandArgs(), value=TRUE)
+  fingerprint <- unname(tools::md5sum(c(installed_files, sub("^--file=", "", script))))
   config <- list(mode=mode,n=n,dimensions=dimensions,repetitions=repetitions,
-    models=models,alpha=alpha,s=s,rho=rho,seed_base=seed_base,
+    models=models,alpha=alpha,s=s,rho=rho,seed_base=seed_base,threads=threads,
     rng=c("Mersenne-Twister","Inversion","Rejection"),
     model_II_III="Signals in columns 1:3; columns 4:d are noise (interpretation of prose)",
     scales="Existing defaults: median row squared norm on each current dataset",
-    source_md5=tools::md5sum(source_files))
+    installed_and_script_md5=fingerprint)
   config_path <- file.path(out, "config.rds")
   if (file.exists(config_path)) {
     if (!identical(config, readRDS(config_path)))
@@ -57,11 +67,9 @@ local({
 
   log_message("START mode=", mode, "; n=",n,"; repeats=",repetitions,"; s=",s)
   log_message("II/III use 1:3 as signals and 4:d as noise; s=6 follows the stated count.")
-  source("load_functions.R", local=TRUE)
-  load_ipc_functions(path=".", envir=environment())
   cat(paste(capture.output(sessionInfo()),collapse="\n"),"\n",
       file=file.path(out,"session_info.txt"),append=TRUE)
-  cat(paste(capture.output(Sys.info()),collapse="\n"),"\n",
+  cat(paste(capture.output(Sys.info()[c("sysname","release","version","machine")]),collapse="\n"),"\n",
       file=file.path(out,"session_info.txt"),append=TRUE)
   cat(paste(capture.output(Sys.getenv(c("OMP_NUM_THREADS","OPENBLAS_NUM_THREADS",
       "MKL_NUM_THREADS","VECLIB_MAXIMUM_THREADS"))),collapse="\n"),"\n",
@@ -149,15 +157,16 @@ local({
   warm_x <- matrix(rnorm(20*3),20,3)
   warm_y <- matrix(rnorm(20*3),20,3)
   invisible(ipc_test(warm_x,warm_y))
-  invisible(ipc_rcv_test(warm_x,warm_y,s=6,seed=17))
-  log_message("Loaded and warmed up. Saved test calls: ",nrow(raw),
-              ". Large d may take substantial time in the serial RCV implementation.")
+  warmed <- ipc_rcv_test(warm_x,warm_y,s=6,seed=17,threads=threads)
+  log_message("Warmed up. Saved test calls: ",nrow(raw),". Requested threads: ",threads,
+              "; realized on example: ",warmed$details$fold1$selected$screening$threads_used)
   export_summary()
 
   for (d in dimensions) {
     sigma <- rho^abs(outer(seq_len(d),seq_len(d),"-"))
     upper <- chol(sigma)
     for (model in models) for (b in seq_len(repetitions)) {
+      if (b == 1L) log_message("Model ",model,", dimension ",d)
       keys <- make_key(model,d,b,methods)
       if (all(keys %in% done)) next
       data_seed <- as.integer(seed_base+match(model,models)*1000000+d*1000+b)
@@ -167,15 +176,14 @@ local({
       for (method in methods) {
         key <- make_key(model,d,b,method)
         if (key %in% done) next
-        log_message("RUN model=",model," d=",d," rep=",b,"/",repetitions," ",method)
         error_text <- NULL
         fit <- NULL
         timing <- system.time({
           fit <- tryCatch(
             if (method=="IPC") ipc_test(data$x,data$y)
-            else ipc_rcv_test(data$x,data$y,s=s,seed=split_seed),
+            else ipc_rcv_test(data$x,data$y,s=s,seed=split_seed,threads=threads),
             error=function(e) {error_text <<- conditionMessage(e);NULL})
-        })
+        }, gcFirst=FALSE)
         if (!is.null(error_text)) {
           log_message("ERROR: ",error_text,". Trial was NOT counted as a non-rejection.")
           export_summary()
@@ -196,9 +204,10 @@ local({
         write.table(row,raw_path,sep=",",row.names=FALSE,
                     col.names=!exists_raw,append=exists_raw)
         raw <- rbind(raw,row);done <- c(done,key)
-        export_summary()
+        if (nrow(raw) %% 50L == 0L) export_summary()
         log_message("DONE p=",format(p_value,digits=5)," elapsed=",
-                    round(row$elapsed_sec,3)," s")
+                    round(row$elapsed_sec,3)," s (",model,", d=",d,
+                    ", rep=",b,", ",method,")",display=FALSE)
       }
     }
   }
@@ -217,7 +226,9 @@ local({
       for (j in seq_along(methods)) {
         a <- summary[summary$model==model & summary$method==methods[j] &
                      summary$complete,,drop=FALSE]
-        lines(a$d,a$rate,type="b",pch=c(16,17)[j],col=c("#2457A7","#D55E00")[j])
+        color <- c("#2457A7","#D55E00")[j]
+        segments(a$d,a$ci95_low,a$d,a$ci95_high,col=adjustcolor(color,0.45))
+        lines(a$d,a$rate,type="b",pch=c(16,17)[j],col=color)
       }
       legend("bottomright",legend=methods,col=c("#2457A7","#D55E00"),
              pch=c(16,17),lty=1,bty="n",cex=0.85)
@@ -226,9 +237,9 @@ local({
   plot_rates()
   cat("\nRejection proportions (your simulated results):\n")
   print(read.csv(table_path),row.names=FALSE,digits=3)
-  log_message("COMPLETE. Results: ",normalizePath(out,winslash="/"))
+  log_message("COMPLETE. Results: ",out)
   if (mode=="quick")
-    cat("Quick mode only checks execution. Set options(ipc.paper.mode='full') for the paper settings.\n")
+    cat("Quick mode only checks execution. Use course or full for the experiment.\n")
   }
   run()
 })

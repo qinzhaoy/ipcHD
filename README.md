@@ -1,0 +1,75 @@
+# ipcHD · 高维独立性检验
+
+`ipcHD` 实现 Zhang 和 Zhu（2024）的改进投影相关（IPC）及其两种独立性检验：全样本 IPC 检验和带变量对筛选的 IPC-RCV 检验。每行是一对独立抽样的观测，`x`、`y` 可有不同的列数。论文 DOI 为 [10.1093/biomet/asad070](https://doi.org/10.1093/biomet/asad070)。
+
+## 安装与示例
+
+使用 R ≥ 4.1、可编译 R 源码包的 C++ 工具链及 `Rcpp`、`RcppArmadillo`。Windows 请使用与 R 版本相匹配的 Rtools。本次验证环境为 Windows 11、R 4.6.1、Rtools 4.5（GCC 14.3.0）、Rcpp 1.1.2 和 RcppArmadillo 15.6.0-1。
+
+```r
+install.packages(c("Rcpp", "RcppArmadillo"))
+```
+
+在项目根目录执行：
+
+```sh
+R CMD INSTALL .
+R CMD build .
+R CMD check --no-manual ipcHD_0.1.0.tar.gz
+```
+
+本机 PowerShell 中 R 未加入 PATH 时，可用完整路径执行。例如在项目根目录运行：
+
+```powershell
+& 'C:/Program Files/R/R-4.6.1/bin/R.exe' CMD INSTALL .
+```
+
+```r
+library(ipcHD)
+set.seed(17)
+x <- matrix(rnorm(240), 30, 8)
+y <- matrix(rnorm(180), 30, 6)
+y[, 1] <- x[, 1]^2 + y[, 1]
+
+ipc_estimate(x, y)$ipc2
+ipc_test(x, y)
+fit <- ipc_rcv_test(x, y, s = 3, seed = 42, threads = 2)
+fit$details$fold1$selected$pairs
+fit$details$fold1$selected$screening
+```
+
+`ipc_rcv_test()` 的 `threads` 默认为 1。启用 OpenMP 的工具链可用多个线程评分，实际线程数记录在每折的 `threads_used` 中。缺少 OpenMP 时以单线程运行。设置 `screening = "reference"` 可运行原串行筛选；设置 `max_memory_mb` 可控制估算的工作内存预算。预算不足以容纳全部缓存时，先尝试分块，容不下最小缓存时退回原串行筛选。该预算覆盖估算的工作区，并非 R 进程峰值内存。
+
+## 算法与验证
+
+- `ipc_estimate()` 用角度矩阵的 U 中心化内积估计改进投影协方差与相关。有限样本的 `ipc2` 可以为负；常量输入等退化情形会报错。
+- `ipc_test()` 和 `ipc_rcv_test()` 按论文定理 2 和定理 6 做右尾正态校准。低维、较小样本或筛选概率条件欠佳时，校准可能偏离名义水平。仅通过交互出现的依赖可能逃过边际筛选。
+- 新筛选把每列的中心化角度矩阵压缩为严格下三角，并缓存归一化系数。原始循环在比较不同变量对时重建内层变量的矩阵；缓存放得下时，每列每折只需构造一次。筛选依然遍历所有变量对，点积成本仍为 \(O(pq(n/2)^2)\)。
+- 并行路径把变量对分给多个线程，每个线程维护自己的前 `s` 对，再统一合并。相等分数按 x、y 列号依次升序。与原串行路径相比，浮点求和顺序不同，极接近的分数可能交换顺序。
+- `tests/` 保留队友的小样本定义式和检查，另覆盖安装后接口、分块、并行、并列、内存回退及错误输入。直接运行测试时，先安装包，再从 `tests/` 执行 `Rscript check_functions.R`。
+
+## 复现实验
+
+安装后在项目根目录执行。指定新的输出目录可以保留已有结果。
+
+```sh
+Rscript experiments/benchmark.R results/benchmark-new
+Rscript experiments/simulate_paper.R quick 4 results/simulation-quick
+Rscript experiments/simulate_paper.R full 4 results/simulation-full-new
+```
+
+计时脚本使用固定种子及固定样本分割，对原串行、缓存串行、2/4 线程和小内存分块设置预热后分别重复 10 次。计时覆盖整个 IPC-RCV 调用，数据生成、编译、绘图及正确性检查均在计时区间之外。脚本保存每一次测量、组内中位数与四分位数、实际线程数及缓存工作区的估算。
+
+模拟脚本使用完全合成的数据。`full` 使用论文第 4.3 节的五组维数及每组 200 次重复，`course` 使用前四组维数，`quick` 用于检查执行。模拟报告两种 IPC 检验的拒绝率、Monte Carlo 标准误和 Wilson 区间。模型 II、III 按前 3 列有信号、其余为噪声解释，筛选数量取正文明确报告的 `s = 6`。完整模拟包含 4 种模型、5 组维数及 8,000 次检验调用。同一配置可从保留的原始记录续跑，脚本核对已安装包、脚本及设置的指纹。
+
+本次基准和完整模拟的原始记录及汇总分别位于 `results/benchmark/`、`results/simulation-full/`。在仓库根目录运行 `Rscript experiments/render_tables.R` 可从这些记录生成 LaTeX 表格数据，随后在 `report/` 用 XeLaTeX 分别编译 `report.tex` 和 `slides.tex`。保存的实验完成后，脚本中的环境记录移除了机器名、用户名及完成记录中的绝对路径。重新运行请用新结果目录。
+
+模型 III 在 $d=500$ 时，IPC-RCV 的经验功效为 8.0%，论文表 2 为 88%。运行 `Rscript experiments/diagnose_screening.R` 可重做漏选诊断和一个高维样本的原串行核对。诊断逐折记录真实匹配分数、前六名的最低分、真实信号入选情况和已知信号时的留出检验结果。诊断记录见 `results/screening-diagnosis/`。
+
+## 项目分工、来源与 AI 使用
+
+- 队友（姓名待补）完成三个统计函数、RcppArmadillo 串行核心、小样本参考与检查，以及论文模拟和展示初稿。
+- 本人（姓名待补）完成 R 包结构及文档、筛选缓存和分块、OpenMP 评分、对照验证、计时与模拟复现，并更新报告和展示材料。
+- 统计方法来自 Zhang 和 Zhu（2024）。包内沿用两人组已有实现和实验草稿，具体演变见 Git。核心计算使用 Rcpp 和 Armadillo，依赖由其各自的许可管理。本项目源码的分发许可由两位作者确认。
+- 本阶段使用 Codex 辅助查阅代码、改写筛选、打包、编写验证和分析结果。验证采用原始定义式、基准路径对照、实际编译及独立重复实验。提交前，两位成员须补全整个项目早期阶段的 AI 使用情况，并核对所列分工。
+- GitHub 仓库链接及对应的最终提交待补。包元数据的作者和维护者邮箱为课程草稿占位。

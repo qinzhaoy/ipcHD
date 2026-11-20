@@ -1,0 +1,102 @@
+% !TeX program = xelatex
+\documentclass[11pt,a4paper,fontset=fandol]{ctexart}
+\usepackage[margin=24mm]{geometry}
+\usepackage{amsmath,amssymb,booktabs,graphicx,hyperref}
+\hypersetup{colorlinks=true,urlcolor=blue}
+\input{tables.tex}
+\newcommand{\ipc}{\mathrm{IPC}}
+\title{高维独立性检验的 R 包实现与性能评估}
+\author{课程项目组\quad（两位成员姓名、学号待填）}
+\date{2026 年 11 月}
+\begin{document}
+\maketitle
+
+\begin{abstract}
+给定两组高维配对观测，我们实现改进投影相关（IPC）及其全样本和交叉筛选检验。针对后者，需要评估全部变量对。我们复用每列的归一化角度核，并用 OpenMP 并行评分。在 $n=150,p=q=100$ 的实例中，完整检验耗时的中位数从原串行的 \RefTime{} ms 降到缓存串行的 \CacheTime{} ms，4 线程为 \ParallelTime{} ms。小样本定义式核对与固定分割对照用于验证实现。模拟比较两种检验的经验一类错误率和功效，并记录其 Monte Carlo 不确定性。
+\end{abstract}
+
+\section{问题和统计方法}
+设 $(X_i,Y_i)_{i=1}^n$ 为独立同分布的配对观测，$X_i\in\mathbb R^p$，$Y_i\in\mathbb R^q$。目标是检验 $H_0:X\perp Y$。Zhang 和 Zhu（2024）用改进投影相关刻画两组变量的总体依赖，可用于非线性关系。原论文第 2.2 节给出的样本估计可以通过角度核的矩阵内积计算。
+
+对 $Z=X$ 或 $Y$，构造对角线为零的角度矩阵 $A$，非对角元素为
+\[
+ A_{ij}=\arccos\frac{\sigma_Z^2+Z_i^\top Z_j}
+ {\sqrt{(\sigma_Z^2+\|Z_i\|^2)(\sigma_Z^2+\|Z_j\|^2)}}.
+\]
+默认 $\sigma_Z^2$ 为当前数据行平方范数的中位数。对 $i\ne j$，U 中心化后的元素为
+\[
+ \widetilde A_{ij}=A_{ij}-\frac{A_{i+}+A_{+j}}{n-2}
+ +\frac{A_{++}}{(n-1)(n-2)},\quad \widetilde A_{ii}=0.
+\]
+设 $\widetilde B$ 为 $Y$ 对应的矩阵，改进投影协方差平方的估计是
+$\langle\widetilde A,\widetilde B\rangle_F/\{n(n-3)\}$。相关平方估计
+$\widehat{\ipc^2}$ 是该内积除以两矩阵的 Frobenius 范数乘积。
+保留有限样本的有符号值。全样本检验按定理 2 用
+$n\widehat{\ipc^2}/\sqrt 2$ 做右尾正态校准。
+
+IPC-RCV 把样本等分。在一半样本上为 $pq$ 个变量对计算边际 $\widehat{\ipc^2}$，保留前 $s$ 对，再用另一半样本的入选列计算联合统计量 $\hat T_1$。调换筛选集和检验集得到 $\hat T_2$。按定理 6 对 $n(\hat T_1+\hat T_2)/4$ 做右尾正态校准。
+
+\section{实现与计算瓶颈}
+\texttt{ipcHD} 提供 \texttt{ipc\_estimate()}、\texttt{ipc\_test()} 和 \texttt{ipc\_rcv\_test()}。R 层负责输入检查、样本分割和结果组织。RcppArmadillo 负责矩阵计算，基础 IPC 估计的角度矩阵构造耗时为 $O(n^2(p+q))$。用定义式逐项枚举四个指标可作为小样本核对，成本随 $n^4$ 增长。
+
+\paragraph{筛选缓存。} 令 $m=n/2$。原串行筛选对每个外层变量都会重新构造内层变量的 $m\times m$ 核。由于中心化核对称且对角为零，每列只保留 $\binom m2$ 个元素，并预先除以全矩阵的范数、乘以 $\sqrt 2$。这样，一对变量的分数就是两向量的内积。全缓存将构造核的成本从 $O(pqm^2)$ 降到 $O((p+q)m^2)$。对所有变量对评分仍需 $O(pqm^2)$。
+
+\paragraph{内存和并行。} 当工作预算容得下全部核时，每折缓存约需
+$8\binom m2(p+q)$ 字节，另计列号和堆。预算较小时分块加载，内层核可被重建。放不下最小缓存时使用原串行循环。评分阶段按变量对分配任务，每个 OpenMP 线程维护一个前 $s$ 候选堆，主线程合并候选。任何线程的第 $s$ 名之后的候选之前已有至少 $s$ 个更高排名，因此合并不会漏掉全局前 $s$。并列时依次比较两个变量的列号。角度核构造、中心化、分割与 R 对象创建在主线程执行。
+
+\section{正确性与性能实验}
+先用 $n=4$ 到 $8$ 的直接 U 统计量定义式核对估计，用固定样本分割核对原串行、缓存串行、分块和多线程路径的候选对、统计量与 $p$ 值。验证还覆盖重复列、常量列、内存不足回退、非法参数与给定种子后的随机数状态。在五组基准数据的两次筛选中，所有路径选出相同变量对，候选分数相对于原串行的最大绝对差为 \texttt{\MaxScoreError}。缓存版本切换线程数或分块时，测试中的筛选结果逐项一致。
+
+计时环境为 Intel Core Ultra 9 285H（16 逻辑处理器、31.43 GiB 可用物理内存）、Windows 11、R 4.6.1、GCC 14.3.0、Rcpp 1.1.2 和 RcppArmadillo 15.6.0-1。各实现使用相同输入、固定分割和 $s=6$。预热后每组重复 10 次，随机化每轮实现的执行次序。每次测量可由多次调用的平均耗时构成，以减小计时器粒度的影响。计时含完整 \texttt{ipc\_rcv\_test()} 调用，数据生成、编译和正确性验证在测量区间外。原始数据和组内四分位数随项目提供。
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{IPC-RCV 完整检验耗时中位数（ms）。分块设置使用 4 线程及约 12 个边际核的缓存预算。}
+\begin{tabular}{rrr rrrrr}
+\toprule
+$n$ & $p$ & $q$ & 原串行 & 缓存 1 线程 & 缓存 2 线程 & 缓存 4 线程 & 分块 4 线程\\
+\midrule
+\BenchmarkRows
+\bottomrule
+\end{tabular}
+\end{table}
+
+在 $n=150,p=q=100$ 时，缓存串行相对原串行加速 \CacheSpeedup{} 倍，4 线程相对缓存串行再加速 \ParallelSpeedup{} 倍。主要收益来自复用核并减少每对内积的计算量。并行收益随规模和可并行比例变化，小规模时差异很小。该设置下将估算的额外筛选工作区从 \FullCache{} MiB 降到 \SmallCache{} MiB 后，分块时间回升到 \BlockedTime{} ms。额外工作区来自分配的缓存和堆大小估算，未测量进程的峰值常驻内存。
+
+\clearpage
+\section{独立性检验的模拟}
+按论文第 4.3 节设置 $n=150$、$p=q=d$，$d\in\{20,50,100,200,500\}$，每格 200 次。$X$ 服从协方差为 $(0.5^{|i-j|})$ 的多元正态，噪声 $\varepsilon$ 为独立标准正态。模型 I 中 $Y=\varepsilon$。模型 II 和 III 中只有前三列有信号，分别加入 $X_j$ 和 $5X_j^2$。模型 IV 在所有列上加入 $3\cos(X_j)$。模型 II、III 的其余列按噪声处理。筛选数量按正文报告的数值固定为 $s=6$。两种检验共享每次模拟的数据，分割单独设种子，名义显著性水平取 0.05。区间为 95\% Wilson 区间。
+
+\begin{table}[htbp]
+\centering
+\caption{模型 I 的经验一类错误率及 95\% Wilson 区间（方括号内单位为百分点）}
+\begin{tabular}{rll}
+\toprule
+$d$ & IPC & IPC-RCV\\
+\midrule
+\NullRows
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.84\linewidth]{power.pdf}
+\caption{四种模型下的拒绝率及 95\% Wilson 区间。模型 I 为经验一类错误率，模型 II 至 IV 为经验功效。}
+\end{figure}
+
+在 $d=500$，稀疏线性模型 II 下 IPC 的经验功效为 \LinearIPC，IPC-RCV 为 \LinearRCV。稀疏非线性模型 III 下对应为 \NonlinearIPC{} 与 \NonlinearRCV。稠密非线性模型 IV 下对应为 \DenseIPC{} 与 \DenseRCV。比较功效时应同时看模型 I 的拒绝率；200 次重复下，若真实拒绝率为 5\%，Monte Carlo 标准误约为 1.5 个百分点。
+
+\clearpage
+\paragraph{和论文表 2 的差异。}
+论文报告 $d=500$ 时 IPC-RCV 在模型 III 和 IV 的功效分别为 88\% 和 83\%，本实验分别得到 \NonlinearRCV{} 和 \DenseRCV。为核对模型 III 的筛选，以前 40 次模拟的 \DiagnosisFolds{} 折为诊断样本，仅 \SignalFolds{} 折的前六对至少包含一个真实匹配对。每折最佳真实匹配得分的中位数为 \MedianSignalScore，低于第六名阈值的中位数 \MedianCutoff。强制用前三列做留出检验时，这 40 次均拒绝。该诊断表明，在本模拟设置中，主要问题出现在筛选阶段。用同一数据和分割在 $d=500$ 的首个模型 III 样本核对原串行和缓存并行，两者选对及 $p$ 值一致。论文的精确实验实现和未明确的设置仍待核实。
+
+\section{局限与复现}
+正态校准依赖定理 2 或定理 6 相应条件，模拟结论适用于所考察的数据生成机制。仅通过交互体现的依赖可能无法由成对筛选识别。归一化 IPC 在退化输入下无定义。缓存与参考路径的浮点求和顺序不同，极接近的候选分数可能交换排名。并行仅覆盖筛选评分，本实验硬件上的线程收益不直接推广至其他机器。
+
+完整模拟在上述机器用 4 个评分线程运行约 \FullMinutes{} 分钟，共 8000 次检验调用。所需数据由脚本生成，随机种子、环境、配置、原始记录和复现命令随源码提供。两人分别完成原始统计核心及模拟初稿，以及打包、筛选优化、并行与性能验证。外部依赖、复用和 AI 使用说明见 README。
+
+\section*{参考文献}
+Zhang, Y. and Zhu, L. (2024). Projective independence tests in high dimensions: the curses and the cures. \emph{Biometrika}, 111(3), 1013--1027. \href{https://doi.org/10.1093/biomet/asad070}{doi:10.1093/biomet/asad070}.
+\end{document}
