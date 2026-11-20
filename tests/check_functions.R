@@ -1,0 +1,82 @@
+# Numerical checks for the serial functions; no testthat/package build needed.
+# Run from this directory with: Rscript check_functions.R
+source("load_functions.R")
+load_ipc_functions()
+source("reference.R")
+internal <- environment(ipc_estimate)
+kernel <- get("ipc_cpp_kernel",envir=internal)
+screen <- get(".ipc_screen",envir=internal)
+close <- function(a,b,tol=1e-8) {
+  if (!isTRUE(all.equal(a,b,tolerance=tol,check.attributes=FALSE)))
+    stop("Numerical comparison failed: ",paste(all.equal(a,b,tolerance=tol),collapse=" "))
+}
+errors <- function(expr,pattern) {
+  err <- tryCatch({ force(expr); NULL },error=identity)
+  if (!inherits(err,"error") || !grepl(pattern,conditionMessage(err)))
+    stop("Expected an error matching: ",pattern)
+}
+set.seed(211)
+for (n in 4:8) for (p in c(1L,3L)) {
+  x <- matrix(rnorm(n*p),n,p);y <- matrix(rnorm(2*n),n,2)
+  sx <- median(rowSums(x*x));sy <- median(rowSums(y*y))
+  close(kernel(x,sx),reference_kernel(x,sx))
+  close(kernel(x,sx,TRUE),reference_center(reference_kernel(x,sx)))
+  ref <- reference_estimate(x,y,sx,sy)
+  close(unlist(ipc_estimate(x,y)[names(ref)]),ref)
+}
+x <- matrix(rnorm(120),24,5);y <- matrix(rnorm(96),24,4)
+est <- ipc_estimate(x,y)
+close(est$ipc2,ipc_estimate(y,x)$ipc2)
+index <- sample.int(24)
+close(est$ipc2,ipc_estimate(x[index,],y[index,])$ipc2)
+rotation <- qr.Q(qr(matrix(rnorm(25),5,5)))
+close(est$ipc2,ipc_estimate(x %*% rotation,y)$ipc2)
+close(ipc_estimate(x,x)$ipc2,1)
+base <- ipc_test(x,y)
+close(base$statistic,24*est$ipc2/sqrt(2))
+close(base$p.value,pnorm(unname(base$statistic),lower.tail=FALSE))
+
+# Compare streaming top-s selection with all marginal scores.
+xx <- x[1:8,,drop=FALSE];yy <- y[1:8,,drop=FALSE]
+pairs <- expand.grid(x=seq_len(ncol(xx)),y=seq_len(ncol(yy)))
+pairs$ipc2 <- vapply(seq_len(nrow(pairs)),function(i)
+  ipc_estimate(xx[,pairs$x[i]],yy[,pairs$y[i]])$ipc2,numeric(1))
+pairs <- pairs[order(-pairs$ipc2,pairs$x,pairs$y),]
+close(as.matrix(screen(xx,yy,4)$pairs),as.matrix(head(pairs,4)))
+
+# Seed preservation, cross-split calculation, and exchanging fold labels.
+old_rng <- .Random.seed
+fit <- ipc_rcv_test(x,y,s=3,seed=17)
+stopifnot(identical(old_rng,.Random.seed))
+again <- ipc_rcv_test(x,y,s=3,seed=17)
+stopifnot(identical(fit$p.value,again$p.value),
+          identical(fit$details$split,again$details$split))
+a <- fit$details$fold1;b <- fit$details$fold2
+stopifnot(length(intersect(a$train,a$test))==0L,identical(a$train,b$test))
+t1 <- ipc_estimate(x[a$test,a$selected$x,drop=FALSE],
+                   y[a$test,a$selected$y,drop=FALSE])$ipc2
+t2 <- ipc_estimate(x[b$test,b$selected$x,drop=FALSE],
+                   y[b$test,b$selected$y,drop=FALSE])$ipc2
+close(fit$estimate,(t1+t2)/2)
+close(fit$statistic,24*(t1+t2)/4)
+close(fit$p.value,pnorm(unname(fit$statistic),lower.tail=FALSE))
+close(fit$p.value,ipc_rcv_test(x,y,s=3,split=3L-fit$details$split)$p.value)
+
+# Retain signed estimates; do not hide undefined cases.
+set.seed(120)
+negative_found <- FALSE
+for (i in seq_len(100)) {
+  a <- matrix(rnorm(18),6,3);b <- matrix(rnorm(12),6,2)
+  e <- ipc_estimate(a,b)
+  if (e$ipc2 < -1e-3) { negative_found <- TRUE;stopifnot(e$ipcov2<0);break }
+}
+stopifnot(negative_found)
+errors(ipc_estimate(rep(1,24),y),"constant")
+errors(ipc_estimate(x,y[-1,]),"row counts")
+errors(ipc_estimate(x,y,sigma2_x=0),"positive")
+errors(ipc_estimate(x,y,sigma2_x=1+1i),"positive")
+errors(ipc_estimate(replace(x,1,NA),y),"finite")
+errors(ipc_rcv_test(x[-1,],y[-1,]),"even")
+errors(ipc_rcv_test(x,y,s=21),"p\\*q")
+errors(ipc_rcv_test(x,y,s=3,seed=1,split=rep(1:2,12)),"either")
+cat("All standalone numerical checks passed.\n")

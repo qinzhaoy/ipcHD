@@ -1,0 +1,486 @@
+% !TeX program = xelatex
+% 仅参考 main.tex 的 Madrid 样式，IPC 汇报内容沿用课程要求版。
+% XeLaTeX 编译两次；无需外部图片或源码文件。
+\documentclass[11pt]{beamer}
+\usetheme{Madrid}
+\usepackage[UTF8,fontset=fandol]{ctex}
+\usepackage{amsmath,booktabs,array,tabularx,listings}
+\usefonttheme{professionalfonts}
+\usepackage{unicode-math}
+\setmathfont{Latin Modern Math}
+\setsansfont{TeX Gyre Heros}
+\setmonofont{Latin Modern Mono}
+\setbeamertemplate{navigation symbols}{}
+\setbeameroption{hide notes}
+\definecolor{Muted}{HTML}{596575}
+\definecolor{Paper}{HTML}{F3F4F7}
+\definecolor{Teal}{HTML}{3333B2}
+\definecolor{Navy}{HTML}{333380}
+\setbeamersize{text margin left=6mm,text margin right=6mm}
+\setlength{\parskip}{0.15em}
+\renewcommand{\arraystretch}{1.16}
+\newcommand{\notindep}{%
+	\mathrel{\ooalign{%
+			\hfil$\perp$\hfil\cr
+			\hfil$/$\hfil\cr
+	}}%
+}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+\lstset{basicstyle=\ttfamily\fontsize{8.3}{10}\selectfont,
+ keywordstyle=\color{Teal},commentstyle=\color{Teal},stringstyle=\color{Navy},
+ showstringspaces=false,columns=fullflexible,keepspaces=true,breaklines=true,
+ backgroundcolor=\color{Paper},numbers=none,xleftmargin=1mm,xrightmargin=1mm,
+ aboveskip=1mm,belowskip=1mm}
+\newcommand{\code}[1]{\texttt{\detokenize{#1}}}
+\newcommand{\step}[1]{\par\noindent\textbf{\color{Teal}[#1]}\enspace}
+\newcommand{\captionline}[1]{{\scriptsize\color{Muted}#1}\par}
+\newcommand{\takeaway}[1]{\vfill\par{\footnotesize\color{Navy}#1\par}}
+\author[汇报人]{汇报人：待填写}
+\title[IPC 三个函数实现]{IPC 独立性检验}
+\subtitle{问题、实现与验证}
+\institute[]{}
+\date[2026.11]{2026 年 11 月}
+\hypersetup{pdftitle={IPC 三个函数实现：Madrid 格式版},pdfauthor={}}
+\begin{document}
+\begin{frame}
+\titlepage
+\note{本页为参考格式的封面。汇报内容为三个IPC串行函数的实现，作者姓名仍待填写。}
+\end{frame}
+\begin{frame}{综述}
+\tableofcontents
+\note{本报告沿用课程要求版主线：问题与方法、实现与优化、验证与实验、复现与局限。只借用参考文件的版式。}
+\end{frame}
+
+\section{问题背景}
+\begin{frame}[fragile]{问题背景——IPC独立性检验的提出}
+\textbf{研究问题：判断两组高维随机向量是否独立} \\[0.2em]
+给定 $n$ 对观测
+$(X_i,Y_i)$，其中
+$X_i\in\mathbb{R}^{p}$、
+$Y_i\in\mathbb{R}^{q}$，考虑：
+\[
+H_0: X \perp Y
+\qquad\text{vs.}\qquad
+H_1: X \notindep Y.
+\]
+\vspace{-0.5cm}
+\begin{enumerate}
+		\item \textbf{已有方法：投影相关（Projection Correlation）}\\
+		PC 将两组高维数据分别投影到一维，
+		衡量两组数据是否独立。
+		\[
+		\operatorname{PC}(X,Y)=0
+		\quad\Longleftrightarrow\quad
+		X \text{ 与 } Y \text{ 独立}.
+		\]
+		因此，可以基于 PC 构造独立性检验。
+	
+		
+		\item \textbf{实际瓶颈：计算与检验成本较高}\\
+		 原始 PC 的计算复杂度为
+		$O\!\left(n^3(p+q)\right)$；
+		检验的零分布复杂，通常需要置换等方法近似，
+		进一步增加计算开销。
+		
+		\item \textbf{论文改进：改进投影相关（IPC）}\\
+		通过修改权函数，保留独立性刻画性质，
+		将计算复杂度降至$O\!\left(n^2(p+q)\right)$。
+		在相应高维条件下，可利用渐近正态分布进行检验。
+	\end{enumerate}
+\end{frame}
+\begin{frame}[fragile]{模型与算法}
+\begin{block}{实现流程}
+	\centering
+	样本数据
+	$\;\longrightarrow\;$
+	IPC 估计
+	$\;\longrightarrow\;$
+	检验统计量
+	$\;\longrightarrow\;$
+	$p$ 值与检验结论
+\end{block}
+\medskip
+\renewcommand{\arraystretch}{1.5}
+\begin{tabularx}{\textwidth}{@{}p{.37\textwidth}X@{}}
+	\toprule 理论任务 & 对应函数与输出\\\midrule
+	估计总体 IPC 的平方 & \code{ipc_estimate()}：\code{ipc2}\\
+	用全样本进行独立性检验 & \code{ipc_test()}：统计量与 $p$ 值\\
+	筛选变量后交叉计算检验 & \code{ipc_rcv_test()}：统计量、$p$ 值与两折详情\\
+	\bottomrule
+\end{tabularx}
+\\[0.5em]
+\textbf{统一记号：}$\widehat r=\widehat{\operatorname{IPC}^{2}}$
+对应代码字段 \code{ipc2}。
+
+\note{先统一符号，后面就不用在每页重新猜变量。n 是样本量，p 和 q 是两边的变量数。我们检验的是两组随机向量独立，而不只是线性相关为零。估计函数把两边各自的样本关系变成矩阵，中心化后比较并归一化。基础检验直接使用全样本估计，RCV 则先选变量再交叉计算。r\_hat 只作为代码字段 ipc2 的简写，不能把它理解为一定非负的普通相关系数平方。方法来自 Zhang 和 Zhu 2024 第2.2节、Theorem 2、Algorithm 1和Theorem 6。}
+\end{frame}
+
+
+
+
+\section{实现与优化}
+\begin{frame}[fragile]{计算瓶颈与 R / C++ 分工}
+\relax
+
+\begin{tabularx}{\textwidth}{@{}p{0.23\textwidth}>{\raggedright\arraybackslash}p{0.34\textwidth}Y@{}}
+\toprule 主要开销 & 实现选择 & 代价与收益\\\midrule
+定义式的四重求和 & 改成行和、矩阵内积 & 避免显式 $O(n^4)$ 枚举。\\
+角度矩阵与中心化 & 交给 RcppArmadillo & 估计核心为 $O(n^2(p+q))$。\\
+全部 $pq$ 变量对筛选 & 串行遍历，容量 s 的堆 & 不保存全部候选排序；仍需遍历所有对。\\
+流程与结果对象 & 保留在 R 层 & 复用同一个 C++ 估计核心。\\\bottomrule
+\end{tabularx}\par\vspace{3mm}
+\code{ipc_estimate()} → \code{.ipc_compute()} → \code{ipc_cpp_estimate()}\par
+两个检验函数复用估计核心；RCV 另调用 \code{ipc_cpp_screen()}。
+\takeaway{这是计算结构上的改写；是否更快、内存用了多少，需要后续基准实测。}
+
+\note{课程关心计算问题，因此先交代瓶颈，而不是先介绍文件。论文定义式如果直接枚举四个索引，会有四次方开销。当前实现利用等价的矩阵化公式，主要计算变成角度矩阵、行和和内积。公式化简的收益和把实现放到 C++ 的收益要在实验中分开。RCV 的主要额外开销是遍历所有变量对，容量 s 的堆只减少候选保存和排序的开销，不会免掉全部比较。R 保留输入检查和控制流程。下一页开始沿一次估计的实际执行顺序解释代码。}
+\end{frame}
+
+\begin{frame}[fragile]{IPC估计}
+\[
+	\begin{aligned}
+		\widehat{\operatorname{IPCov}}_n^{\,2}(X,Y)
+		={}&
+		\{n(n-1)\}^{-1}
+		\sum_{(i,j)}
+		A(X_i,X_j)A(Y_i,Y_j)
+		\\[0.2em]
+		&-2\{n(n-1)(n-2)\}^{-1}
+		\sum_{(i,j,k)}
+		A(X_i,X_j)A(Y_i,Y_k)
+		\\[0.2em]
+		&+\{n(n-1)(n-2)(n-3)\}^{-1}
+		\sum_{(i,j,k,l)}
+		A(X_i,X_j)A(Y_k,Y_l).
+	\end{aligned}
+	\]
+指标 \((i,j)\)、\((i,j,k)\) 和 \((i,j,k,l)\)必须两两不同。
+\[
+\widehat{\operatorname{IPC}}_n^{\,2}(X,Y)
+=
+\frac{
+	\widehat{\operatorname{IPCov}}_n^{\,2}(X,Y)
+}{
+	\widehat{\operatorname{IPCov}}_n(X,X)\,
+	\widehat{\operatorname{IPCov}}_n(Y,Y)
+}.
+\]
+\end{frame}
+\begin{frame}[fragile]{IPC估计：角度矩阵的计算}
+对任意两个样本, 令$A_{ij}=A(X_i,X_j)$, $B_{ij}=A(Y_i,Y_j)$。计算
+\[
+A_{ij}
+=
+\arccos\!\left(
+\frac{\sigma_x^2+X_i^\top X_j}
+{\sqrt{\sigma_x^2+\|X_i\|^2}
+	\sqrt{\sigma_x^2+\|X_j\|^2}}
+\right),
+\qquad A_{ii}=0.
+\]
+\\[0.5em]
+\begin{columns}[T,onlytextwidth]
+	\begin{column}{0.37\textwidth}
+\step{1} 令
+\[
+w_i=\frac{(\sigma_x,x_i^{\mathsf T})^{\mathsf T}}
+{\sqrt{\sigma_x^2+\lVert x_i\rVert^2}}.\]
+
+
+\end{column}
+
+
+\begin{column}{0.64\textwidth}
+\captionline{源码位置：ipc\_backend.cpp / angular()} 
+\begin{lstlisting}[language=C++]
+// [1] 
+arma::mat w(z.n_rows, z.n_cols + 1);
+for (arma::uword i = 0; i < z.n_rows; ++i) {
+  w(i,0) = sigma;
+  for (arma::uword j = 0; j < z.n_cols; ++j)
+    w(i,j+1) = z(i,j);
+  w.row(i) /= arma::norm(w.row(i), 2);
+}
+\end{lstlisting}
+
+\end{column}\end{columns}
+
+\note{这一页只讲角度矩阵，不同时讲中心化和检验。按同号对照：第一步，给原始数据添一个正尺度后归一化，代码中的 w.row(i) 就是数学中的 w\_i。进入这一行前，源码已经完成增广和按最大绝对值缩放，缩放不会改变归一化结果。第二步 w*w.t() 是所有行两两内积，暂时保存在 a。第三步将内积变成角度，a 才成为角度矩阵。这一页第3段是普通分支的等价展开，不是完整可运行函数；完整源码还有内积截取、端点附近半角计算和对角线置零。sigma2 参数是 sigma 的平方。来源：论文第2.2节和 angular 函数。}
+\end{frame}
+
+\begin{frame}[fragile]{IPC估计：角度矩阵的计算}
+\begin{columns}[T,onlytextwidth]
+\begin{column}{0.37\textwidth}
+\step{2}求内积
+\[
+G_{ij}=w_i w_i^{\mathsf T}, G=WW^\top.
+\]
+\end{column}
+\begin{column}{0.64\textwidth}
+\begin{lstlisting}[language=C++]
+// [2] 
+arma::mat a = w * w.t();
+\end{lstlisting}
+	\end{column}
+\end{columns}
+
+\vspace{2em}
+\begin{columns}[T,onlytextwidth]
+\begin{column}{0.37\textwidth}
+\step{3}转换为角度
+\[
+A_{ij}=\arccos(G_{ij}), A_{ii}=0.
+\]
+利用对称性：$
+A_{ji}=A_{ij}.$
+\end{column}
+\begin{column}{0.64\textwidth}
+\begin{lstlisting}[language=C++]
+// [3]
+for (arma::uword i = 0; i < a.n_rows; ++i) {
+  a(i,i) = 0;
+  for (arma::uword j = 0; j < i; ++j) {
+    double value = std::acos(a(i,j));
+    a(i,j) = value;
+    a(j,i) = value;
+  }
+}
+\end{lstlisting}
+\end{column}
+\end{columns}
+	
+	
+	
+\end{frame}
+
+\begin{frame}[fragile]{IPC估计：U中心化替代多重求和}
+\relax
+\begin{columns}[T,onlytextwidth]\begin{column}{0.37\textwidth}
+\step{1} 计算
+\[
+r_i=\sum_j A_{ij}
+\]
+\[
+c=\frac{\sum_i r_i}{(n-1)(n-2)}.
+\]
+\step{2} 更新非对角元素
+\[
+\widetilde A_{ij}
+=A_{ij}-\frac{r_i+r_j}{n-2}+c.
+\]
+\step{3} 对称赋值、对角赋零
+\[
+\widetilde A_{ji}=\widetilde A_{ij},
+\widetilde A_{ii}=0.
+\]
+
+\end{column}\begin{column}{0.64\textwidth}
+\captionline{源码位置：ipc\_backend.cpp / center()}
+\begin{lstlisting}[language=C++]
+// [1] r_i -> sums(i), c -> total
+const arma::vec sums = arma::sum(a,1);
+
+const double total =
+  arma::accu(sums) / ((n-1)*(n-2));
+
+// [2]-[3] A_ij -> a(i,j)
+for (arma::uword i=0;i<a.n_rows;++i) { 
+  a (i,i)=0;
+  for (arma::uword j=0;j<i;++j) {
+    double value=a(i,j)-(sums(i)+sums(j))/(n-2)+total;
+    a(i,j)=value;a(j,i)=value;
+  }
+}
+\end{lstlisting}
+\end{column}\end{columns}
+
+\note{这里先把长公式拆成三步，避免让听众在一串下标里寻找代码。第一步 r\_i 是行和，代码名字是 sums(i)。第二步 c 已经除过分母，代码名字 total，因此 total 不是未缩放的全矩阵总和。第三步将三项组合更新非对角元素。源码用下三角循环并写回对称位置，对角线置零。先保存全部原始行和再原地更新，不会污染后续使用的行和。这是对角度关系矩阵做 U 中心化，不是给原始数据减均值。该公式由论文定义式等价化简。}
+\end{frame}
+
+
+\begin{frame}[fragile]{IPC估计：归一化}
+\begin{columns}[T,onlytextwidth]\begin{column}{0.37\textwidth}
+\step{1} 计算矩阵范数
+\[
+na=\lVert\widetilde A\rVert_F,
+nb=\lVert\widetilde B\rVert_F.
+\]
+\step{2} 归一化后逐项相乘
+\[
+\widehat r=\sum_{i,j}
+\left(\frac{\widetilde A_{ij}}{na}\right)
+\left(\frac{\widetilde B_{ij}}{nb}\right).
+\].
+
+\end{column}\begin{column}{0.64\textwidth}
+\captionline{源码片段；分别来自估计函数和 correlation()}
+\begin{lstlisting}[language=C++]
+// [1] 
+double na=ipc_detail::norm(a),
+       nb=ipc_detail::norm(b);
+
+// [2] 
+long double result=0;
+for (arma::uword k=0;k<a.n_elem;++k)
+  result += static_cast<long double>
+    (a[k]/na) * (b[k]/nb);
+
+return static_cast<double>(result);
+\end{lstlisting}
+
+\end{column}\end{columns}}
+\note{中心化之后只剩归一化和求和。数学中的 u 和 v 分别对应 na、nb，是所有矩阵元素平方和开根号。norm() 内部使用 Frobenius 范数，并检查结果是否为零。第二步先把每个元素除以范数，再逐项相乘并累加。这样避免先计算两个非常小的范数乘积造成下溢。代码中的 k 是把矩阵展开后遍历每个元素，与公式对 i、j 求和等价。correlation 返回的结果由调用者放入 ipc2 字段。我们还保留了原始估计 ipcov2，避免把原始估计、归一化估计和后面的检验统计量混为一谈。}
+\end{frame}
+
+
+\begin{frame}[fragile]{独立性检验：ipc\_test()}
+\relax
+\begin{columns}[T,onlytextwidth]\begin{column}{0.36\textwidth}
+\captionline{理论：使用论文的高维正态近似}
+\step{1} 获取IPC估计
+\\[0.4em]
+$\widehat r$ 来自 \code{ipc_estimate()}。
+\\[0.4em]
+\step{2} 构造检验统计量
+\[
+Z=\frac{n\widehat r}{\sqrt{2}}.
+\]
+\step{3} 计算右尾概率
+\[
+p=1-\Phi(Z).
+\]
+$\Phi$：标准正态分布函数。\par
+p 小于预设水平 $\alpha$ 时拒绝 $H_0$。
+
+\end{column}\begin{column}{0.64\textwidth}
+\captionline{源码位置：ipc\_test.R / ipc\_test()}
+\begin{lstlisting}[language=R]
+# [1] r_hat -> result$ipc2
+result <- ipc_estimate(
+  x,y,sigma2_x,sigma2_y,max_memory_mb)
+
+# [2] n -> result$details$n
+z <- result$details$n *
+     result$ipc2 / sqrt(2)
+
+# [3] 
+p.value=stats::pnorm(z, lower.tail=FALSE)
+\end{lstlisting}
+\end{column}\end{columns}
+\takeaway{理论依据：在满足相关条件下，$Z$ 渐近服从标准正态分布（Theorem 2）}
+\note{第一个函数到这里已经完成。第二个函数不重新实现矩阵算法，只做三步：调用估计，标准化，计算尾概率。按照编号，result\$ipc2 对应 r\_hat，result\$details\$n 对应样本量。最后 lower.tail=FALSE 直接计算右尾。代码片段中的 p.value 是返回列表的字段，省略了其他字段。p 值不是原假设为真的概率；未拒绝也不能证明独立。使用的是论文 Theorem 2 的高维渐近结果，条件不应被忽略。}
+\end{frame}
+
+\begin{frame}[fragile]{IPC-RVC：变量筛选与交叉计算}
+\small
+\textbf{目的：}减少无关变量的影响，
+并将变量筛选与检验放在不同样本上进行。
+\medskip
+\begin{columns}[T,onlytextwidth]\begin{column}{0.34\textwidth}
+\step{1} 随机划分样本
+\\[0.4em]
+将样本分成等大的两半：
+$\mathcal D_1, \mathcal D_2.$
+一半用于筛选，另一半用于计算。
+\\[0.4em]
+\step{2} 筛选变量
+\\[0.4em]
+在筛选样本中计算所有变量对 $(X_j,Y_k)$ 的 IPC，选取最大的 $s$ 对，分别提取其中不重复的 $X$ 和 $Y$ 变量，构成筛选后的两个低维随机向量。
+
+\end{column}\begin{column}{0.64\textwidth}
+\captionline{源码位置：ipc\_rcv\_test() / one\_fold()}
+\begin{lstlisting}[language=R]
+# [1] 
+train <- which(labels==train_label);
+test <- which(labels!=train_label)
+
+# [2]
+selected <- .ipc_screen(
+  x[train,,drop=FALSE],
+  y[train,,drop=FALSE],s,sigma2_x,sigma2_y)
+
+\end{lstlisting}
+
+\end{column}\end{columns}
+
+\note{RCV 用来应对少数相关变量可能被很多无关变量稀释的问题。先看左边表格：在 D1 训练得到列集合 S1，在 D2 评估得到 T1；然后交换。代码[1]只访问 train 行，代码[2]只访问 test 行，正是理论中的分离。two directions 由 first=one\_fold(1L)、second=one\_fold(2L)产生，此处为节省篇幅只展示汇总行。筛选按单变量估计选 s 对，最后对两侧变量分别去重，不应把 s 当成两边的最终维数。p 值仍取标准正态右尾，但 RCV 标准化除以2而不是根号2。来源：Algorithm 1和Theorem 6；两折的渐近性质还需要论文条件。}
+\end{frame}
+
+\begin{frame}[fragile]{IPC-RVC：变量筛选与交叉计算}
+\medskip
+\begin{columns}[T,onlytextwidth]\begin{column}{0.34\textwidth}
+\step{3} 交叉计算
+
+\medskip
+$\widehat T_1$：
+在 $\mathcal D_1$ 上筛选变量，
+在 $\mathcal D_2$ 上计算所选变量的 IPC$^2$ 估计。
+
+\medskip
+$\widehat T_2$：
+在 $\mathcal D_2$ 上重新筛选变量，
+在 $\mathcal D_1$ 上计算所选变量的 IPC$^2$ 估计。
+\\[0.4em]
+\step{4} 合并与检验	
+\[
+\widehat T
+=\frac{\widehat T_1+\widehat T_2}{2},
+Z_{\mathrm{RCV}}=\frac{n\widehat T}{2}.
+\]
+利用标准正态分布计算右尾 $p$ 值。		
+\end{column}\begin{column}{0.63\textwidth}
+\captionline{源码位置：ipc\_rcv\_test() / one\_fold()}
+\begin{lstlisting}[language=R]
+# [3]
+result <- .ipc_compute(
+x[test,selected$x,drop=FALSE],
+y[test,selected$y,drop=FALSE],
+sigma2_x,sigma2_y)
+#交换角色，调用两次
+first <- one_fold(1L);
+second <- one_fold(2L)
+
+# [4]
+t <- (first$estimate$ipc2+
+      second$estimate$ipc2)/2
+z <- n*t/2
+\end{lstlisting}
+\end{column}\end{columns}
+	
+
+\end{frame}
+
+
+
+
+
+
+
+
+
+\section{验证与实验}
+\begin{frame}[fragile]{实验设置：分别检验正确性和计算效率}
+\relax
+
+\begin{tabularx}{\textwidth}{@{}p{0.19\textwidth}>{\raggedright\arraybackslash}p{0.36\textwidth}Y@{}}
+\toprule 实验 & 基准与数据设置 & 记录指标\\\midrule
+小样本正确性 & 纯 R 互异索引定义式；$n=4,\ldots,8$ & 估计误差、矩阵误差与边界行为。\\
+基础估计性能 & 同公式纯 R 与 C++；$n=100,300,1000$，$p=q=5,20,100$ & 时间、误差、内存；保留原始记录。\\
+RCV 筛选性能 & 固定 $n=200,s=5$；$p=q=10,30,100$ & 筛选耗时；同一 split 的结果一致性。\\
+分割随机性 & 同输入采用多个独立 seed & 估计与 p 值在不同分割下的波动。\\\bottomrule
+\end{tabularx}\par
+先预热，再重复测量至少 10 次；核心计时排除编译、生成数据和验证。\par
+记录 CPU、RAM、R/包/编译器版本及 BLAS 线程数，保证比较条件一致。
+\takeaway{以上是待执行方案：正确性脚本已提供；性能计时封装和完整实验记录仍待补齐。}
+
+\note{这一页按课程要求说明实验如何设计，明确它是计划而不是结果。定义式纯 R 参考只用于小样本，否则四重枚举成本太高。性能比较需要同公式纯 R 版本，避免把代数化简和 C++ 的收益混在一起。选择多个 n 和维数规模，看瓶颈如何增长。预热后重复计时，保存每次记录，再汇总中位数和波动。固定 split 用于比较实现，更换 seed 用于观察分割随机性；两者目的不同。环境和 BLAS 并行度都需要记录，不能只给一张加速倍数图。}
+\end{frame}
+
+
+\section{复现与局限}
+\begin{frame}[fragile]{适用范围、局限与来源}
+\relax
+
+
+\end{frame}
+\end{document}
