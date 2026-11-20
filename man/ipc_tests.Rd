@@ -14,7 +14,8 @@ ipc_test(x, y, sigma2_x = NULL, sigma2_y = NULL, max_memory_mb = 512)
 
 ipc_rcv_test(x, y, s = NULL, seed = NULL, split = NULL,
   sigma2_x = NULL, sigma2_y = NULL, max_memory_mb = 512,
-  threads = 1L, screening = c("cached", "reference"))
+  threads = 1L, screening = c("cached", "reference"),
+  screening_scale = c("joint", "marginal"))
 }
 \arguments{
 \item{x, y}{Paired finite numeric vectors, matrices or numeric data frames.
@@ -22,7 +23,9 @@ Rows represent observations. Estimation requires at least four rows.
 IPC-RCV requires an even number of rows, with at least eight in total.}
 \item{sigma2_x, sigma2_y}{Positive squared scale parameters. A \code{NULL}
 value uses the median squared row norm of the data used in that calculation.
-In the screening step this is computed separately for each marginal variable.
+In IPC-RCV screening, the default uses all columns of the corresponding
+training half. The held-out estimate uses the selected held-out columns.
+Explicit scales apply to screening and held-out calculations.
 Specify a positive scale when the default is zero or non-finite.}
 \item{max_memory_mb}{Positive working-memory budget in MiB. The implementation
 estimates workspace and cache allocations. The estimate is independent of
@@ -39,6 +42,12 @@ The realized team size may depend on the compiler, runtime, problem size and mem
 \item{screening}{Use \code{"cached"} for memory-bounded kernel reuse, or
 \code{"reference"} for the original serial pair loop. With insufficient
 cache budget or a build without OpenMP, the appropriate serial path is used.}
+\item{screening_scale}{With \code{"joint"} (the default), all marginal
+variables on one side share the median squared row norm of that side's
+training half. With \code{"marginal"}, each nonconstant column uses its own
+median square, reproducing version 0.1.0. The option affects automatic
+screening scales. An explicit \code{sigma2_x} or \code{sigma2_y} overrides
+automatic scale selection on that side.}
 }
 \details{
 The estimator uses the angular kernel and U-centered inner products of
@@ -52,6 +61,10 @@ selected columns on the other half. It uses the right tail for
 \eqn{n(\hat T_1 + \hat T_2)/4} under Theorem 6. Both calibrations are
 asymptotic and require the relevant assumptions of the paper. Marginal
 screening can miss dependence present only in interactions.
+
+Version 0.1.1 uses joint screening scales following the project's
+scale-sensitivity investigation. The authors' original simulation code
+was unavailable to confirm their exact scale convention.
 
 Both screening engines rank descending by score and break exact ties by
 ascending x and then y column index. The packed dot product sums in a

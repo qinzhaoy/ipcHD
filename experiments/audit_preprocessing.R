@@ -35,7 +35,8 @@ for (i in seq_len(nrow(trials))) {
     sample_standardized=list(x=scale(x),y=scale(y)))
   rows <- lapply(names(versions),function(name) {
     data <- versions[[name]]
-    fit <- ipc_rcv_test(data$x,data$y,s=6,seed=trial$split_seed,threads=4L)
+    fit <- ipc_rcv_test(data$x,data$y,s=6,seed=trial$split_seed,threads=4L,
+                         screening_scale="marginal")
     if (name=="raw") stopifnot(abs(fit$p.value-trial$p_value)<1e-10,
                                abs(unname(fit$statistic)-trial$statistic)<1e-10)
     selections <- fit$details[c("fold1","fold2")]

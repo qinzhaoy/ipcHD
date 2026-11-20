@@ -27,7 +27,7 @@ local({
   rho <- 0.5
   seed_base <- 20241119L
 
-  out <- if (length(args) >= 3L) args[[3]] else file.path("results", paste0("simulation-",mode))
+  out <- if (length(args) >= 3L) args[[3]] else file.path("results", paste0("simulation-",mode,"-joint"))
   dir.create(out, recursive=TRUE, showWarnings=FALSE)
   raw_path <- file.path(out, "raw_results.csv")
   summary_path <- file.path(out, "summary.csv")
@@ -51,9 +51,11 @@ local({
   fingerprint <- unname(tools::md5sum(c(installed_files, sub("^--file=", "", script))))
   config <- list(mode=mode,n=n,dimensions=dimensions,repetitions=repetitions,
     models=models,alpha=alpha,s=s,rho=rho,seed_base=seed_base,threads=threads,
+    package_version=as.character(utils::packageVersion("ipcHD")),
     rng=c("Mersenne-Twister","Inversion","Rejection"),
     model_II_III="Signals in columns 1:3; columns 4:d are noise (interpretation of prose)",
-    scales="Existing defaults: median row squared norm on each current dataset",
+    screening_scale="joint",
+    scales="Training-half joint squared-norm median for screening; selected held-out joint median for testing",
     installed_and_script_md5=fingerprint)
   config_path <- file.path(out, "config.rds")
   if (file.exists(config_path)) {
@@ -157,7 +159,7 @@ local({
   warm_x <- matrix(rnorm(20*3),20,3)
   warm_y <- matrix(rnorm(20*3),20,3)
   invisible(ipc_test(warm_x,warm_y))
-  warmed <- ipc_rcv_test(warm_x,warm_y,s=6,seed=17,threads=threads)
+  warmed <- ipc_rcv_test(warm_x,warm_y,s=6,seed=17,threads=threads,screening_scale="joint")
   log_message("Warmed up. Saved test calls: ",nrow(raw),". Requested threads: ",threads,
               "; realized on example: ",warmed$details$fold1$selected$screening$threads_used)
   export_summary()
@@ -181,7 +183,8 @@ local({
         timing <- system.time({
           fit <- tryCatch(
             if (method=="IPC") ipc_test(data$x,data$y)
-            else ipc_rcv_test(data$x,data$y,s=s,seed=split_seed,threads=threads),
+            else ipc_rcv_test(data$x,data$y,s=s,seed=split_seed,threads=threads,
+                               screening_scale="joint"),
             error=function(e) {error_text <<- conditionMessage(e);NULL})
         }, gcFirst=FALSE)
         if (!is.null(error_text)) {

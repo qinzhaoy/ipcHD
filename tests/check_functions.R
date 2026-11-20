@@ -40,7 +40,8 @@ pairs <- expand.grid(x=seq_len(ncol(xx)),y=seq_len(ncol(yy)))
 pairs$ipc2 <- vapply(seq_len(nrow(pairs)),function(i)
   ipc_estimate(xx[,pairs$x[i]],yy[,pairs$y[i]])$ipc2,numeric(1))
 pairs <- pairs[order(-pairs$ipc2,pairs$x,pairs$y),]
-close(as.matrix(screen(xx,yy,4,screening="reference")$pairs),as.matrix(head(pairs,4)))
+close(as.matrix(screen(xx,yy,4,screening="reference",screening_scale="marginal")$pairs),
+      as.matrix(head(pairs,4)))
 
 # Seed preservation, cross-split calculation, and exchanging fold labels.
 old_rng <- .Random.seed
@@ -78,6 +79,43 @@ errors(ipc_rcv_test(x[-1,],y[-1,]),"even")
 errors(ipc_rcv_test(x,y,s=21),"p\\*q")
 errors(ipc_rcv_test(x,y,s=3,seed=1,split=rep(1:2,12)),"either")
 errors(ipc_rcv_test(x,y,s=3,threads=1.5),"positive integer")
+errors(ipc_rcv_test(x,y,s=3,screening_scale="other"),"'arg'")
+
+# Anchor both automatic scale conventions to a full marginal enumeration.
+for (policy in c("joint","marginal")) {
+  checked <- ipc_rcv_test(x[1:16,],y[1:16,],s=3,seed=17,screening_scale=policy)
+  stopifnot(checked$details$screening_scale==policy)
+  for (fold in checked$details[c("fold1","fold2")]) {
+    tx <- x[fold$train,,drop=FALSE]; ty <- y[fold$train,,drop=FALSE]
+    expected <- expand.grid(x=seq_len(ncol(tx)),y=seq_len(ncol(ty)))
+    scale_x <- if (policy=="joint") rep(median(rowSums(tx^2)),ncol(tx)) else apply(tx^2,2,median)
+    scale_y <- if (policy=="joint") rep(median(rowSums(ty^2)),ncol(ty)) else apply(ty^2,2,median)
+    close(fold$selected$sigma2_x,scale_x)
+    close(fold$selected$sigma2_y,scale_y)
+    expected$ipc2 <- vapply(seq_len(nrow(expected)),function(k) {
+      i <- expected$x[k]; j <- expected$y[k]
+      reference_estimate(tx[,i,drop=FALSE],ty[,j,drop=FALSE],scale_x[i],scale_y[j])[["ipc2"]]
+    },numeric(1))
+    expected <- expected[order(-expected$ipc2,expected$x,expected$y),]
+    close(as.matrix(fold$selected$pairs),as.matrix(head(expected,3L)))
+    heldout <- ipc_estimate(x[fold$test,fold$selected$x,drop=FALSE],
+                             y[fold$test,fold$selected$y,drop=FALSE])
+    close(heldout$ipc2,fold$estimate$ipc2)
+  }
+}
+fixed_joint <- ipc_rcv_test(x,y,s=3,seed=17,sigma2_x=2,sigma2_y=3)
+fixed_marginal <- ipc_rcv_test(x,y,s=3,seed=17,sigma2_x=2,sigma2_y=3,
+                               screening_scale="marginal")
+close(fixed_joint$statistic,fixed_marginal$statistic)
+for (fold in fixed_joint$details[c("fold1","fold2")]) {
+  stopifnot(all(fold$selected$sigma2_x==2),all(fold$selected$sigma2_y==3),
+            fold$estimate$details$sigma2_x==2,fold$estimate$details$sigma2_y==3)
+}
+one_side <- ipc_rcv_test(x,y,s=3,seed=17,sigma2_x=2)
+for (fold in one_side$details[c("fold1","fold2")]) {
+  stopifnot(all(fold$selected$sigma2_x==2))
+  close(fold$selected$sigma2_y,rep(median(rowSums(y[fold$train,,drop=FALSE]^2)),ncol(y)))
+}
 
 # Same scores and selected pairs across cache sizes and thread counts.
 # Duplicate columns exercise ties and constant columns exercise exclusion.

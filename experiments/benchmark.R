@@ -2,7 +2,7 @@
 library(ipcHD)
 args <- commandArgs(trailingOnly=TRUE)
 if (length(args) > 1L) stop("Expected at most one output directory.")
-out <- if (length(args)) args[[1L]] else file.path("results", "benchmark")
+out <- if (length(args)) args[[1L]] else file.path("results", "benchmark-joint")
 dir.create(out, recursive=TRUE, showWarnings=FALSE)
 if (file.exists(file.path(out, "raw.csv"))) stop("Choose a fresh output directory.")
 
@@ -33,7 +33,8 @@ one_case <- function(parameters) {
   baseline_mb <- (96*n^2 + 24*n*(p+q+2)) / 1024^2
   budgets <- c(rep(512, 4L), baseline_mb + 12*choose(n/2,2)*8/1024^2)
   run <- function(k) ipc_rcv_test(x, y, s=s, split=split,
-      max_memory_mb=budgets[k], screening=variants$engine[k], threads=variants$threads[k])
+      max_memory_mb=budgets[k], screening=variants$engine[k], threads=variants$threads[k],
+      screening_scale="joint")
   fits <- lapply(seq_len(nrow(variants)), run)
   diagnostics <- do.call(rbind, lapply(seq_along(fits), function(k) {
     expected <- fits[[1L]]

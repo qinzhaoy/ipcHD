@@ -2,6 +2,8 @@
 
 `ipcHD` 实现 Zhang 和 Zhu（2024）的改进投影相关（IPC）及其两种独立性检验：全样本 IPC 检验和带变量对筛选的 IPC-RCV 检验。每行是一对独立抽样的观测，`x`、`y` 可有不同的列数。论文 DOI 为 [10.1093/biomet/asad070](https://doi.org/10.1093/biomet/asad070)。
 
+0.1.1 版将 IPC-RCV 的默认自动筛选尺度设为 `screening_scale = "joint"`。在每个训练半样本内，用整组 X、Y 行平方范数的中位数分别作为该侧所有边际评分的尺度。留出估计按所选列重算尺度。设置 `screening_scale = "marginal"` 可复现 0.1.0 版的逐变量尺度。显式指定的 `sigma2_x/y` 在对应侧的筛选和留出阶段均生效。这个默认值调整来自项目的尺度对照实验，作者原始模拟中的具体尺度约定仍待核实。
+
 ## 安装与示例
 
 使用 R ≥ 4.1、可编译 R 源码包的 C++ 工具链及 `Rcpp`、`RcppArmadillo`。Windows 请使用与 R 版本相匹配的 Rtools。本次验证环境为 Windows 11、R 4.6.1、Rtools 4.5（GCC 14.3.0）、Rcpp 1.1.2 和 RcppArmadillo 15.6.0-1。
@@ -15,7 +17,7 @@ install.packages(c("Rcpp", "RcppArmadillo"))
 ```sh
 R CMD INSTALL .
 R CMD build .
-R CMD check --no-manual ipcHD_0.1.0.tar.gz
+R CMD check --no-manual ipcHD_0.1.1.tar.gz
 ```
 
 本机 PowerShell 中 R 未加入 PATH 时，可用完整路径执行。例如在项目根目录运行：
@@ -36,6 +38,7 @@ ipc_test(x, y)
 fit <- ipc_rcv_test(x, y, s = 3, seed = 42, threads = 2)
 fit$details$fold1$selected$pairs
 fit$details$fold1$selected$screening
+fit$details$screening_scale
 ```
 
 `ipc_rcv_test()` 的 `threads` 默认为 1。启用 OpenMP 的工具链可用多个线程评分，实际线程数记录在每折的 `threads_used` 中。缺少 OpenMP 时以单线程运行。设置 `screening = "reference"` 可运行原串行筛选；设置 `max_memory_mb` 可控制估算的工作内存预算。预算不足以容纳全部缓存时，先尝试分块，容不下最小缓存时退回原串行筛选。该预算覆盖估算的工作区，并非 R 进程峰值内存。
@@ -62,9 +65,11 @@ Rscript experiments/simulate_paper.R full 4 results/simulation-full-new
 
 模拟脚本使用完全合成的数据。`full` 使用论文第 4.3 节的五组维数及每组 200 次重复，`course` 使用前四组维数，`quick` 用于检查执行。模拟报告两种 IPC 检验的拒绝率、Monte Carlo 标准误和 Wilson 区间。模型 II、III 按前 3 列有信号、其余为噪声解释，筛选数量取正文明确报告的 `s = 6`。完整模拟包含 4 种模型、5 组维数及 8,000 次检验调用。同一配置可从保留的原始记录续跑，脚本核对已安装包、脚本及设置的指纹。
 
-本次基准和完整模拟的原始记录及汇总分别位于 `results/benchmark/`、`results/simulation-full/`。在仓库根目录运行 `Rscript experiments/render_tables.R` 可从这些记录生成 LaTeX 表格数据，随后在 `report/` 用 XeLaTeX 分别编译 `report.tex` 和 `slides.tex`。保存的实验完成后，脚本中的环境记录移除了机器名、用户名及完成记录中的绝对路径。重新运行请用新结果目录。
+0.1.1 默认整组尺度的基准和完整模拟位于 `results/benchmark-joint/`、`results/simulation-full-joint/`。在仓库根目录运行 `Rscript experiments/render_tables.R` 可从这些记录生成 LaTeX 表格数据和图，再在 `report/` 用 XeLaTeX 分别编译 `report.tex` 和 `slides.tex`。旧版逐变量尺度记录位于 `results/benchmark/`、`results/simulation-full/`，供追溯对照。重新运行请用新结果目录。
 
-模型 III 在 $d=500$ 时，IPC-RCV 的经验功效为 8.0%，论文表 2 为 88%。运行 `Rscript experiments/diagnose_screening.R` 可重做漏选诊断和一个高维样本的原串行核对。诊断逐折记录真实匹配分数、前六名的最低分、真实信号入选情况和已知信号时的留出检验结果。诊断记录见 `results/screening-diagnosis/`。
+完整模拟重跑后，运行 `Rscript experiments/validate_scale_revision.R`，可核对 8,000 次检验的数据及分割种子、4,000 次基础 IPC 结果，以及 600 次 500 维新默认 IPC-RCV 结果与先前独立尺度诊断的一致性。验证汇总保存到 `results/simulation-full-joint/validation.csv`。在本次 200 次重复中，100 维 IPC-RCV 的经验一类错误率为 9%，显示了有限样本正态校准的偏差。0.1.1 的包检查记录见 `results/package-check-0.1.1.txt`。
+
+以下核查保留了旧版尺度的分析过程。旧版在模型 III、$d=500$ 时的 IPC-RCV 经验功效为 8.0%，论文表 2 为 88%。运行 `Rscript experiments/diagnose_screening.R` 可重做漏选诊断和一个高维样本的原串行核对，脚本显式使用 `screening_scale="marginal"`。诊断逐折记录真实匹配分数、前六名的最低分、真实信号入选情况和已知信号时的留出检验结果，记录见 `results/screening-diagnosis/`。
 
 运行 `Rscript experiments/audit_screening.R` 可独立复核筛选。纯 R 参考实现按论文的互异索引求和计算得分，分别核对 16 个已存档模拟、32 折的全部候选得分、前六对、尺度、留出统计量和最终 p 值。模型 III、IV 在 500 维的首个样本另用原串行筛选核对。结果见 `results/screening-audit/`。复核验证的是项目所记录的模拟设置和实现，作者的完整实验设置仍待查证。
 

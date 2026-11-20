@@ -18,7 +18,8 @@
 #   Constant marginal columns are ineligible; fewer than s valid pairs errors.
 #   Score ties use ascending x then y indices. Selected columns are deduplicated.
 #   Default scales are computed independently on each current dataset:
-#   per-column on the screening half, jointly on selected held-out columns.
+#   jointly on all screening columns, jointly on selected held-out columns.
+#   screening_scale="marginal" reproduces the former per-column screening scales.
 #   Explicit scales apply to both marginal screening and joint evaluation.
 #   Pure interaction dependence with independent margins may evade screening.
 #   Small selected dimensions do not guarantee accurate normal calibration.
@@ -30,7 +31,8 @@
 # ipc_rcv_test(x,y,s=4,seed=42)
 ipc_rcv_test <- function(x, y, s = NULL, seed = NULL, split = NULL,
                          sigma2_x = NULL, sigma2_y = NULL, max_memory_mb = 512,
-                         threads = 1L, screening = c("cached", "reference")) {
+                         threads = 1L, screening = c("cached", "reference"),
+                         screening_scale = c("joint", "marginal")) {
   data.name <- paste(paste(deparse(substitute(x)), collapse=" "), "and",
                      paste(deparse(substitute(y)), collapse=" "))
   data <- .ipc_data(x,y,max_memory_mb); x <- data$x; y <- data$y
@@ -41,6 +43,7 @@ ipc_rcv_test <- function(x, y, s = NULL, seed = NULL, split = NULL,
   if (is.null(s)) s <- min(ceiling(log(n)),maximum)
   s <- .ipc_count(s,maximum)
   screening <- match.arg(screening)
+  screening_scale <- match.arg(screening_scale)
   .ipc_positive(threads, "threads")
   if (threads != floor(threads) || threads > .Machine$integer.max)
     stop("threads must be a positive integer.", call. = FALSE)
@@ -55,7 +58,8 @@ ipc_rcv_test <- function(x, y, s = NULL, seed = NULL, split = NULL,
   one_fold <- function(train_label) {
     train <- which(labels==train_label); test <- which(labels!=train_label)
     selected <- .ipc_screen(x[train,,drop=FALSE],y[train,,drop=FALSE],s,
-                            sigma2_x, sigma2_y, screening, threads, budget_bytes)
+                            sigma2_x, sigma2_y, screening, threads, budget_bytes,
+                            screening_scale)
     result <- .ipc_compute(x[test,selected$x,drop=FALSE],
                            y[test,selected$y,drop=FALSE],sigma2_x,sigma2_y)
     list(train=train,test=test,selected=selected,estimate=result)
@@ -70,5 +74,6 @@ ipc_rcv_test <- function(x, y, s = NULL, seed = NULL, split = NULL,
     method="IPC-RCV independence test (high-dimensional normal approximation)",
     data.name=data.name,parameter=c(n=n,s=s),
     details=list(n=n,p=ncol(x),q=ncol(y),s=s,seed=seed,split=labels,
+      screening_scale=screening_scale,
       calibration="asymptotic",fold1=first,fold2=second)),class="htest")
 }

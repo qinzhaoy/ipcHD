@@ -1,7 +1,7 @@
 Package: ipcHD
 Type: Package
 Title: Improved Projection Correlation Tests for High-Dimensional Data
-Version: 0.1.0
+Version: 0.1.1
 Authors@R: person("IPC", "Course Project Team", email = "ipc-team@example.invalid",
     role = c("aut", "cre"))
 Description: Estimates improved projection covariance and correlation and

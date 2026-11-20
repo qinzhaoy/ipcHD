@@ -1,11 +1,11 @@
 # Run from the repository root after completing the benchmark and full simulation.
-bench <- read.csv("results/benchmark/summary.csv")
-sim_dir <- "results/simulation-full"
+bench <- read.csv("results/benchmark-joint/summary.csv")
+sim_dir <- "results/simulation-full-joint"
 sim <- read.csv(file.path(sim_dir, "summary.csv"))
 raw <- read.csv(file.path(sim_dir, "raw_results.csv"))
-diagnosis <- read.csv("results/screening-diagnosis/summary.csv")
+old <- read.csv("results/simulation-full/summary.csv")
 stopifnot(nrow(bench) == 25L, nrow(sim) == 40L, all(sim$complete),
-          all(sim$n_done == 200L), nrow(raw) == 8000L, nrow(diagnosis) == 1L)
+          all(sim$n_done == 200L), nrow(raw) == 8000L)
 
 macro <- function(name, value) paste0("\\newcommand{\\",name,"}{",value,"}")
 rows <- function(name, lines) c(paste0("\\newcommand{\\",name,"}{%"), lines, "}")
@@ -55,13 +55,12 @@ writeLines(c("% Generated with experiments/render_tables.R.", rows("BenchmarkRow
   macro("SmallCache",sprintf("%.2f",blocked$extra_mb)),
   macro("MaxScoreError",sprintf("%.1e",max(bench$max_score_diff))),
   macro("FullMinutes",sprintf("%.1f",minutes)),
+  macro("NullAtHundred",cell("IPC-RCV","I",100)),
   macro("LinearIPC",cell("IPC","II",500)), macro("LinearRCV",cell("IPC-RCV","II",500)),
   macro("NonlinearIPC",cell("IPC","III",500)), macro("NonlinearRCV",cell("IPC-RCV","III",500)),
   macro("DenseIPC",cell("IPC","IV",500)), macro("DenseRCV",cell("IPC-RCV","IV",500)),
-  macro("DiagnosisFolds",diagnosis$folds), macro("SignalFolds",diagnosis$folds_with_matched),
-  macro("MedianSignalScore",sprintf("%.3f",diagnosis$median_best_matched_score)),
-  macro("MedianCutoff",sprintf("%.3f",diagnosis$median_top_s_cutoff)),
-  macro("OracleRejection",sprintf("%.0f\\%%",100*diagnosis$oracle_reject_rate))
+  macro("OldNonlinearRCV",sprintf("%.1f\\%%",subset(old,method=="IPC-RCV"&model=="III"&d==500)$rate*100)),
+  macro("OldDenseRCV",sprintf("%.1f\\%%",subset(old,method=="IPC-RCV"&model=="IV"&d==500)$rate*100))
 ), "report/tables.tex", useBytes=TRUE)
 
 # Use a shared legend and expand the scale for empirical size in the first panel.
@@ -77,7 +76,8 @@ plot_results <- function() {
   dimensions <- sort(unique(sim$d))
   for (i in seq_along(labels)) {
     model_id <- c("I","II","III","IV")[i]
-    plot(range(dimensions)+c(-12,12), if (i==1L) c(0,0.13) else c(0,1),
+    plot(range(dimensions)+c(-12,12),
+         if (i==1L) c(0,max(0.13,max(null$ci95_high)*1.04)) else c(0,1),
          type="n", xlab="Dimension d", ylab=if (i==1L) "Empirical size" else "Power",
          main=labels[i], xaxt="n")
     axis(1, at=dimensions[c(1,3,4,5)])

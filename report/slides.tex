@@ -113,7 +113,7 @@ $d$ & IPC & IPC-RCV\\
 \bottomrule
 \end{tabular}
 \par\medskip
-经验一类错误率及 95\% Wilson 区间。真实拒绝率为 5\% 时，200 次重复的 Monte Carlo 标准误约为 1.5 个百分点。
+经验一类错误率及 95\% Wilson 区间。$d=100$ 的 IPC-RCV 拒绝率为 \NullAtHundred，显示有限样本校准偏差。
 \end{frame}
 
 \begin{frame}{功效随信号结构而变化}
@@ -131,14 +131,14 @@ $d=500$ 时，IPC 与 IPC-RCV 的经验功效分别为：
 \end{columns}
 \end{frame}
 
-\begin{frame}{稀疏非线性信号为何被遗漏}
+\begin{frame}{筛选尺度会改变统计结果}
 \begin{itemize}
-\item 当 $d=500$，本次模型 III 的 IPC-RCV 功效为 \NonlinearRCV，论文表 2 为 88\%。
-\item 前 40 次的 \DiagnosisFolds{} 个筛选半样本中，仅 \SignalFolds{} 个半样本的前六对含真实匹配。最佳匹配的中位分数为 \MedianSignalScore，第六名的中位阈值为 \MedianCutoff。
-\item 强制用真实三列做留出检验，40 次均拒绝。首个样本用原串行筛选核对，两种实现得到同样的变量对和 $p$ 值。
+\item 0.1.1 默认用训练半样本整组行平方范数的中位数，为所有边际变量对评分提供尺度。留出检验按入选列重算。
+\item $d=500$ 时，相同 200 次数据和分割下，模型 III 的功效从 \OldNonlinearRCV{} 变为 \NonlinearRCV；模型 IV 从 \OldDenseRCV{} 变为 \DenseRCV。
+\item 逐变量尺度可由 \texttt{screening\_scale="marginal"} 重现。两种尺度的原始记录均提供。
 \end{itemize}
 \medskip
-漏选是本次模拟的直接现象。论文结果与本实验差异的完整原因仍待核实。
+论文表 2 对模型 III、IV 的功效为 88\%、83\%。作者实际使用的尺度仍待原始代码核实。
 \end{frame}
 
 \begin{frame}{局限与复现}

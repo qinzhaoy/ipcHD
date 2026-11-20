@@ -116,13 +116,14 @@ audit_trial <- function(trial) {
   if (trial$model=="IV") y <- y + 3*cos(x)
   set.seed(trial$split_seed)
   split <- replace(rep(2L,n), sample.int(n,n/2L), 1L)
-  actual <- ipcHD::ipc_rcv_test(x,y,s=s,seed=trial$split_seed,threads=4L)
+  actual <- ipcHD::ipc_rcv_test(x,y,s=s,seed=trial$split_seed,threads=4L,
+                               screening_scale="marginal")
   stopifnot(identical(split, actual$details$split))
   # The package's reference engine retains the teammate's original serial
   # pair loop. Its cost limits this check to the first high-dimensional
   # replicate of each model with a large power discrepancy.
   serial <- if (d==500L && trial$model %in% c("III","IV") && trial$replicate==1L) {
-    ipcHD::ipc_rcv_test(x,y,s=s,split=split,screening="reference")
+    ipcHD::ipc_rcv_test(x,y,s=s,split=split,screening="reference",screening_scale="marginal")
   }
   keys <- trial[c("model","d","replicate","data_seed","split_seed")]
   by_fold <- lapply(1:2, function(fold) {

@@ -36,6 +36,8 @@ $n\widehat{\ipc^2}/\sqrt 2$ 做右尾正态校准。
 
 IPC-RCV 把样本等分。在一半样本上为 $pq$ 个变量对计算边际 $\widehat{\ipc^2}$，保留前 $s$ 对，再用另一半样本的入选列计算联合统计量 $\hat T_1$。调换筛选集和检验集得到 $\hat T_2$。按定理 6 对 $n(\hat T_1+\hat T_2)/4$ 做右尾正态校准。
 
+本包 0.1.1 版默认在每个训练半样本内，分别用整组 $X$、$Y$ 行平方范数的中位数，给该侧所有边际评分提供共同尺度。留出检验按入选列重算尺度。将参数 \texttt{screening\_scale} 设为 \texttt{"marginal"} 可重现旧版逐变量尺度。这个默认值来自项目的尺度敏感性核查，作者原始实验中的尺度约定仍待核实。
+
 \section{实现与计算瓶颈}
 \texttt{ipcHD} 提供 \texttt{ipc\_estimate()}、\texttt{ipc\_test()} 和 \texttt{ipc\_rcv\_test()}。R 层负责输入检查、样本分割和结果组织。RcppArmadillo 负责矩阵计算，基础 IPC 估计的角度矩阵构造耗时为 $O(n^2(p+q))$。用定义式逐项枚举四个指标可作为小样本核对，成本随 $n^4$ 增长。
 
@@ -82,15 +84,16 @@ $d$ & IPC & IPC-RCV\\
 
 \begin{figure}[htbp]
 \centering
-\includegraphics[width=0.84\linewidth]{power.pdf}
+\includegraphics[width=0.78\linewidth]{power.pdf}
 \caption{四种模型下的拒绝率及 95\% Wilson 区间。模型 I 为经验一类错误率，模型 II 至 IV 为经验功效。}
 \end{figure}
 
 在 $d=500$，稀疏线性模型 II 下 IPC 的经验功效为 \LinearIPC，IPC-RCV 为 \LinearRCV。稀疏非线性模型 III 下对应为 \NonlinearIPC{} 与 \NonlinearRCV。稠密非线性模型 IV 下对应为 \DenseIPC{} 与 \DenseRCV。比较功效时应同时看模型 I 的拒绝率；200 次重复下，若真实拒绝率为 5\%，Monte Carlo 标准误约为 1.5 个百分点。
+模型 I 在 $d=100$ 时，IPC-RCV 的拒绝率为 \NullAtHundred，体现了该设置下正态校准的有限样本偏差。
 
 \clearpage
-\paragraph{和论文表 2 的差异。}
-论文报告 $d=500$ 时 IPC-RCV 在模型 III 和 IV 的功效分别为 88\% 和 83\%，本实验分别得到 \NonlinearRCV{} 和 \DenseRCV。为核对模型 III 的筛选，以前 40 次模拟的 \DiagnosisFolds{} 折为诊断样本，仅 \SignalFolds{} 折的前六对至少包含一个真实匹配对。每折最佳真实匹配得分的中位数为 \MedianSignalScore，低于第六名阈值的中位数 \MedianCutoff。强制用前三列做留出检验时，这 40 次均拒绝。该诊断表明，在本模拟设置中，主要问题出现在筛选阶段。用同一数据和分割在 $d=500$ 的首个模型 III 样本核对原串行和缓存并行，两者选对及 $p$ 值一致。论文的精确实验实现和未明确的设置仍待核实。
+\paragraph{尺度约定与论文复现。}
+旧版逐变量筛选尺度在 $d=500$ 时，对模型 III、IV 的功效为 \OldNonlinearRCV{}、\OldDenseRCV。独立 U 统计量重算、数据生成及汇总核查均通过。改为训练半样本的整组尺度后，相同 200 次数据和分割下的功效变为 \NonlinearRCV{}、\DenseRCV。单变量角度核可写为两个 $\arctan(z/\sigma)$ 之差的绝对值，较大尺度使它接近缩放的绝对距离，因而会改变非线性变量对的排名。独立诊断代码得到的 500 维对照与新默认接口逐次核对。论文表 2 对这两个模型报告 88\%、83\%，精确实验设置仍待作者代码核实。两组尺度的原始记录均随项目保存。
 
 \section{局限与复现}
 正态校准依赖定理 2 或定理 6 相应条件，模拟结论适用于所考察的数据生成机制。仅通过交互体现的依赖可能无法由成对筛选识别。归一化 IPC 在退化输入下无定义。缓存与参考路径的浮点求和顺序不同，极接近的候选分数可能交换排名。并行仅覆盖筛选评分，本实验硬件上的线程收益不直接推广至其他机器。

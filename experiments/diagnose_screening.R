@@ -21,10 +21,11 @@ diagnose <- function(i) {
   x <- matrix(rnorm(n*d),n,d) %*% upper
   y <- matrix(rnorm(n*d),n,d)
   y[,signal] <- 5*x[,signal]^2+y[,signal]
-  fit <- ipc_rcv_test(x,y,s=6,seed=trial$split_seed,threads=4)
+  fit <- ipc_rcv_test(x,y,s=6,seed=trial$split_seed,threads=4,screening_scale="marginal")
   stopifnot(abs(unname(fit$statistic)-trial$statistic) < 1e-10)
   if (i==1L) {
-    reference <- ipc_rcv_test(x,y,s=6,split=fit$details$split,screening="reference")
+    reference <- ipc_rcv_test(x,y,s=6,split=fit$details$split,screening="reference",
+                               screening_scale="marginal")
     for (fold in c("fold1","fold2")) {
       a <- fit$details[[fold]]$selected$pairs
       b <- reference$details[[fold]]$selected$pairs
