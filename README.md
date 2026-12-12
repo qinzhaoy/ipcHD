@@ -85,6 +85,10 @@ Rscript experiments/simulate_paper.R full 4 results/simulation-full-new
 
 整组尺度结果与论文表 2 的模型 III 88%、模型 IV 83% 仍有差距。2026 年 11 月 20 日查阅期刊目录和作者主页时，期刊补充材料入口返回访问错误，未取得作者原始实验代码。检索到的第三方 `Chia202/projCorr` 项目声明按正文重建方法，其作者与论文作者不同，采用逐变量尺度，未提供可确认原始实验设置的证据。此处对照结果用于定位差异，作者的实际尺度约定仍待核实。[期刊目录](https://academic.oup.com/biomet/issue/111/3) · [作者主页](https://zhangyaowucp.github.io/) · [第三方实现说明](https://github.com/Chia202/projCorr/blob/c2d751c1f5e91647260084beed465ab3e8233896/README.md)
 
+### 进一步加速探索实验（基准对比）
+
+以已验证的 `ipcHD 0.1.1` 为基准，仓库中另保留了独立开展的进一步加速原型与消融实验（见 `experiments/acceleration/` 与 `results/acceleration/`，不改变 `ipcHD 0.1.1` 包源码），覆盖一维 `atan` 核与无零初始化、$K$-分块 $4\times 3$ AVX2/FMA 矩阵乘微内核、Huo–Székely $O(m\log m)$ 算法与二维交叉边界、多维对称 `ipc_estimate()` 优化及 500 维 400 次真实模拟端到端对比，完整实验计划、动态调整记录与原始数据见 `experiments/acceleration/00_experiment_plan.md` 与 `01_progress_log.md`，对应报告第 8 节与图 2、表 4。
+
 ## 项目成员、分工、来源与 AI 使用声明
 
 ### 成员与分工

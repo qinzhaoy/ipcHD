@@ -223,6 +223,53 @@
 \lead{筛选尺度敏感性与独立核查}
 在早期 0.1.0 版采用逐变量筛选尺度时，$d=500$ 下 IPC-RCV 对模型 III、IV 的经验功效分别为 \OldNonlinearRCV{} 与 \OldDenseRCV{}。为此我们开展了一系列独立核查：对 16 个存档模拟（32 折、6,161,600 个候选分数）用纯 R 互异索引求和重算全部得分，最大绝对差约为 $4.95\times 10^{-13}$；以独立 AR(1) 递推核验全部数据生成与 8,000 条汇总记录均完全一致。进一步分析表明，对一维观测，角度核可写为两个 $\arctan(z/\sigma)$ 之差的绝对值，当尺度参数较大时它趋近于缩放后的绝对距离，从而显著改变非线性变量对的排名。改用训练半样本整组尺度（0.1.1 默认值）后，在完全相同的 200 次数据与分割下，模型 III、IV 的经验功效分别由 \OldNonlinearRCV{}、\OldDenseRCV{} 提升至 \NonlinearRCV{}、\DenseRCV{}，且 500 维下 600 次检验的 $p$ 值与独立诊断实现逐项一致；同时两版 4,000 次基础 IPC 结果完全一致。文献\,$[2]$ 表 2 报告的模型 III、IV 功效为 88\% 与 83\%，由于未获取到作者原始模拟代码，精确尺度设定仍待核实。两种尺度的完整原始记录均随项目保存。
 
+\secname{进一步加速实验与基准对比}
+在已验证的 \texttt{ipcHD 0.1.1} 基准（下称 \texttt{V0}/\texttt{E0}）之上，我们开展了分阶段剖析与三路进一步加速原型实验（脚本与原始数据保存在仓库 \texttt{experiments/acceleration/} 及 \texttt{results/acceleration/} 目录，所有原型均在固定输入与分割下与 \texttt{V0}/\texttt{E0} 逐项核对）。
+
+\lead{瓶颈剖析与三路优化方案}
+对 \texttt{V0} 做微秒级子阶段计时发现：在 4 线程下，$p=q\le 300$ 时主线程串行核构造 \texttt{fill} 占总筛选耗时的 52\%--68\%；$p=q=500$ 时逐对点积 \texttt{score} 占比升至 55.7\%（100.9 ms）；此外 \texttt{std::vector<double>} 的零初始化页错误在 $(600,50,50)$ 下意外耗去 29.8 ms（11.2\%）。据此设计三路递进优化：
+\begin{enumerate}\setlength{\itemsep}{1.5pt}\setlength{\parskip}{0pt}
+  \item \textbf{一维 \texttt{atan} 核、无零初始化与并行构造（\texttt{V1}/\texttt{V2}）}：改用未初始化缓冲区消除清零开销；利用一维角度核严格等于 $|\arctan(z_i/\sigma)-\arctan(z_j/\sigma)|$，将每列 $\binom{m}{2}$ 次 \texttt{acos} 与矩阵乘简化为 $m$ 次 \texttt{atan} 与紧凑下三角原地中心化，并将列构造纳入 OpenMP 并行。
+  \item \textbf{Level-3 矩阵乘法微内核（\texttt{V3}）与多维对称 Gram 优化（\texttt{E2}）}：将全部变量对评分 $S=U^\top V$ 由 Level-1 逐对点积升级为缓存分块 + $K$-分块（$B_k=512$）+ $4\times 3$ AVX2/FMA 寄存器分块微内核（\texttt{V3c}，保留可移植 \texttt{-O2} 标量回退），并与直接调用默认 Rblas 的 \texttt{U.t()*V}（\texttt{V3a}）对照；对多维 \fn{ipc\_estimate}，以对称下三角 $4\times 3$ AVX2/FMA + OpenMP 替换默认 Rblas \texttt{w*w.t()} 并行化下三角 \texttt{acos}（\texttt{E2}）。
+  \item \textbf{大样本 $O(m\log m)$ 算法与自适应分派（\texttt{V4b}）}：因一维角度核等价于一维欧氏距离核，实现基于均值平移、扁平连续数组与 4 字段交错 Fenwick 树的 Huo--Sz\'ekely 精确 $O(m\log m)$ 算法\,$[3]$（末端合并采用 \texttt{long double} 避免抵消误差），空间复杂度由 $O((p+q)m^2)$ 降至 $O((p+q)m)$。
+\end{enumerate}
+
+\lead{消融剖析与多维估计加速}
+在 $(150,500,500)$、4 线程下，\texttt{V1}/\texttt{V2} 将缓冲区分配从 21.9 ms 压至 0.14 ms、核构造从 129.0 ms 压至 14.9 ms（加速 8.7 倍），使评分占比升至 91.3\%。随后 \texttt{V3} 实测证实了 Windows 默认参考版 Netlib Rblas 的瓶颈：单线程直接调 \texttt{U.t()*V}（\texttt{V3a}）高达 1691 ms（比 \texttt{V0} 还慢 2 倍），而纯 C++ \texttt{V3c}（\texttt{avx2\_4x3\_bk512}）在 4 线程将纯筛选压至 38.3 ms、8 线程压至 23.9 ms（相对 \texttt{V0} 提速 13.6 倍），即使零硬件依赖的 \texttt{-O2} 可移植标量 $4\times 3$ 版仍达 63.5 ms（快 5.77 倍）。当 $n=600,p=100$（单向量 358 KB 溢出 L1 缓存）时，加入 $K$-分块（$B_k=512$）将评分从 58.5 ms 再降至 26.7 ms（再提速 2.2 倍）。对单次多维 \fn{ipc\_estimate}（4 线程），仅并行 \texttt{acos}（\texttt{E1}）因 90\%--96\% 时间卡在单线程 Rblas \texttt{w*w.t()} 上仅加速 1.12--1.49 倍；替换为 \texttt{E2} 后，$(500,500)$ 由 61.04 ms 降至 5.03 ms（\textbf{12.14 倍}），$(1000,200)$ 由 98.22 ms 降至 11.17 ms（\textbf{8.79 倍}），与 \texttt{E0} 的最大绝对差仅 $1.3\times 10^{-16}$。
+
+\begin{table}[htbp]
+  \centering
+  {\small\sffamily 表 4\quad 端到端完整 \fn{ipc\_rcv\_test} 基准对比（4 线程，含全部 R 开销与两折留出，中位数 ms）}\par
+  \smallskip
+  \renewcommand{\arraystretch}{1.10}
+  \footnotesize
+  \begin{tabular*}{0.96\linewidth}{@{\extracolsep{\fill}}rrr l rrr rr@{}}
+    \toprule
+    $n$ & $p$ & $q$ & 引擎 & 原串行 (1t) & \texttt{V0} 缓存 (4t) & 自适应 (4t) & 相对 \texttt{V0} & 相对串行 \\
+    \midrule
+      80 &  20 &  20 & \texttt{V3c} &  16.57 &    2.50 &   2.00 &  1.25$\times$ &   8.3$\times$ \\
+     150 &  50 &  50 & \texttt{V3c} & 221.43 &   13.01 &   4.90 &  2.66$\times$ &  45.2$\times$ \\
+     150 &  60 & 100 & \texttt{V3c} & 682.85 &   32.46 &   9.68 &  3.35$\times$ &  70.5$\times$ \\
+     150 & 100 & 100 & \texttt{V3c} & 981.63 &   28.97 &   9.26 &  3.13$\times$ & 106.0$\times$ \\
+     240 &  50 &  50 & \texttt{V3c} & 687.22 &   34.70 &   7.91 &  4.39$\times$ &  86.9$\times$ \\
+     150 & 500 & 500 & \texttt{V3c} &   ---  &  270.60 &  53.36 &  5.07$\times$ &    ---        \\
+    1200 &  50 &  50 & \texttt{V4b} &   ---  & 1152.19 &  46.36 & 24.85$\times$ &    ---        \\
+    \bottomrule
+  \end{tabular*}
+\end{table}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.94\linewidth]{accel_summary.pdf}
+  \par\smallskip
+  {\small\sffamily 图 2\quad （a）4 线程下 \texttt{V3c} 与 \texttt{V4b} 在 24 组 $(p,n)$ 网格上的二维相图；（b）500 维 400 次真实模拟墙钟对比}
+\end{figure}
+
+\lead{二维交叉边界、低内存优势与 400 次真实模拟验证}
+图 2(a) 展示了 \texttt{V3c} 与 \texttt{V4b} 在 $p=q\in\{20,50,100,200\}\times n\in\{150,\ldots,1500\}$ 上的系统对比：交叉样本量 $n^*(p)$ 随维数系统性右移（$p=20\to n^*\approx 220$、$p=50\to 420$、$p=100\to 700$、$p=200\to 850$），拟合出自适应分派规则：当估算缓存 $M_{\text{cache}}>\text{budget}$ 或每折样本量 $m>\min(450,\,75+2.8\sqrt{pq})$ 时切入 \texttt{V4b}，否则采用 \texttt{V3c}。在 $(2400,50,50)$ 下 \texttt{V4b} 较未分块 $O(m^2)$ 快 10.8 倍且内存由 548.9 MiB 降至 2.44 MiB（省 225 倍）；在 $(600,100,100)$、40 MiB 低内存预算下，\texttt{V0} 被迫分块重建耗时 2666.9 ms，而 \texttt{V4b} 仅用 1.18 MiB 与 47.97 ms（快 \textbf{55.6 倍}）。精度审计表明，\texttt{V4b} 在非线性、零假设及含重复值场景下与 \texttt{V3c} 最大差仅 $6.5\times 10^{-16}\sim 5.6\times 10^{-15}$。
+
+表 4 给出了包含全部 R 层开销与两折留出检验的端到端对比：全部 7 组规模两折入选对 100\% 一致（$p$ 值差 $\le 3.33\times 10^{-16}$），$(150,100,100)$ 相对原串行综合加速达 \textbf{106.0 倍}，$(1200,50,50)$ 自动切入 \texttt{V4b} 相对 \texttt{V0\_cached} 再加速 \textbf{24.85 倍}。进一步复用第 7 节存档的 500 维模型 I、III 全部 400 组真实种子做端到端模拟验证（图 2(b)）：自适应引擎与 \texttt{ipcHD 0.1.1} 实现 \textbf{400/400 拒绝判定完全一致}（经验拒绝率同为 5.0\% 与 96.0\%，最大 $p$ 值差 $2.89\times 10^{-15}$），纯检验耗时由 159.38 s 降至 \textbf{23.08 s（6.91 倍）}，含数据生成总耗时由 171.42 s 降至 \textbf{35.12 s（4.88 倍）}。同时观察到持续满载下 4 线程（23.08 s）略快于 8 线程（24.48 s），反映了混合架构笔记本 CPU 的持续功耗限制与能效核尾延迟。
+
 \secname{综合局限、复现与项目分工}
 \lead{适用范围与局限}
 两种检验的 $p$ 值均基于文献\,$[2]$ 定理 2 与定理 6 的高维渐近正态校准，低维、小样本或不满足筛选概率与矩条件时校准可能偏离名义水平；边际成对筛选主要识别边际依赖，仅通过多变量交互呈现的依赖关系可能被遗漏；整体常量输入等退化情形下归一化 IPC 无定义。工程上，缓存点积与参考路径的浮点累加顺序不同，极接近的候选分数可能交换排名；并行仅覆盖筛选评分阶段，实际加速比取决于问题规模、串行核构造占比与运行硬件。
@@ -239,7 +286,9 @@
 \noindent\hangindent=1.6em [1]\enspace Zhu, L., Xu, K., Li, R. and Zhong, W. (2017).
 Projection correlation between two random vectors. \textit{Biometrika}, 104(4), 829--843.\par
 \noindent\hangindent=1.6em [2]\enspace Zhang, Y. and Zhu, L. (2024).
-Projective independence tests in high dimensions: the curses and the cures. \textit{Biometrika}, 111(3), 1013--1027.\par}
+Projective independence tests in high dimensions: the curses and the cures. \textit{Biometrika}, 111(3), 1013--1027.\par
+\noindent\hangindent=1.6em [3]\enspace Huo, X. and Sz\'ekely, G. J. (2016).
+Fast computing for distance covariance. \textit{Technometrics}, 58(4), 435--447.\par}
 \end{document}
 
 % 表 1 的独立核对脚本。去掉以下各行的百分号和紧随其后的一个空格即可用 Python 3 运行。

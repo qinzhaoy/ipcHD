@@ -1,0 +1,4 @@
+"engine","trials","d","test_only_sec","with_datagen_sec","speedup_test_only","speedup_total","exact_reject_matches","max_p_diff_vs_archived","model_I_rate","model_III_rate"
+"V0_ipcHD_0.1.1_4t",400,500,159.38,171.42,1,1,400,4.9960036108132e-16,0.05,0.96
+"Adaptive_V3c_4t",400,500,23.08,35.12,6.91,4.88,400,2.88657986402541e-15,0.05,0.96
+"Adaptive_V3c_8t",400,500,24.48,36.52,6.51,4.69,400,2.88657986402541e-15,0.05,0.96
