@@ -8,12 +8,61 @@
 \newcommand{\ipc}{\mathrm{IPC}}
 \title[IPC 独立性检验]{高维独立性检验的 R 包实现与性能评估}
 \subtitle{改进投影相关、变量筛选与并行计算}
-\author[课程项目组]{课程项目组（两位成员姓名待填）}
+\author[]{王安仪，秦兆莹}
 \date{2026 年 11 月}
 \begin{document}
 
 \begin{frame}
 \titlepage
+\end{frame}
+
+\begin{frame}{绪论——高维数据中的非线性依赖}
+\small
+两组配对数据可以分别记录个体特征与多项响应指标。
+当每侧包含大量变量时，需要识别非线性关系，并考察无关变量对检验的影响。
+\medskip
+\begin{block}{一个非线性依赖的例子}
+设 $X,\varepsilon$ 独立且均服从标准正态分布，令 $Y=X^2+\varepsilon$。
+\[
+  \operatorname{Cov}(X,Y)=0,
+  \qquad
+  \mathrm{E}(Y\mid X)=X^2.
+\]
+条件均值随 $X$ 改变，表明两者存在非线性依赖。
+\end{block}
+\medskip
+\begin{itemize}
+\item 独立性检验用于判断两组随机变量之间是否存在整体依赖。
+\item 高维下，少量相关变量可能被大量无关变量稀释。
+\item 数据规模增大时，检验还需要兼顾计算时间和内存开销。
+\end{itemize}
+\note{本页的平方关系示例用于说明协方差为零时仍可能存在非线性依赖。独立标准正态噪声使条件均值等于X的平方。后续将这一问题推广到两组高维随机向量。}
+\end{frame}
+
+\begin{frame}{绪论——论文方法与项目目标}
+\small
+Zhang 和 Zhu（2024）提出改进投影相关（IPC），将基础估计的计算复杂度
+从经典投影相关的 $O(n^3(p+q))$ 降至 $O(n^2(p+q))$。
+在相应高维条件下可用正态近似校准检验，并通过 IPC-RCV 筛选变量以增强功效。
+\medskip
+
+IPC-RCV 每折仍需对全部 $pq$ 个变量对评分，重复构造角度核会增加计算开销。
+本项目据此完成以下工作。
+\medskip
+\centering
+\begin{tabular}{p{.29\linewidth}p{.61\linewidth}}
+\toprule
+项目工作 & 实现目标\\
+\midrule
+R 包封装 & 提供统一的估计、检验接口及可复现运行入口\\[0.4em]
+筛选优化与并行 & 复用角度核，按内存预算分块，用多线程评分\\[0.4em]
+验证与实验 & 核对统计量与选对结果，评估耗时、工作区及检验效果\\
+\bottomrule
+\end{tabular}
+\par\medskip
+\raggedright
+{\scriptsize Zhang, Y. and Zhu, L. (2024). \emph{Biometrika}, 111(3), 1013--1027.}
+\note{统计方法来自论文第2.2节、定理2、算法1和定理6。本项目的工作包括R包接口、筛选缓存、分块和OpenMP评分，以及正确性核查、性能基准和模拟。下一页定义配对观测与独立性检验的假设。}
 \end{frame}
 
 \begin{frame}{两组高维变量是否独立}
@@ -138,7 +187,7 @@ $d=500$ 时，IPC 与 IPC-RCV 的经验功效分别为：
 \item 逐变量尺度可由 \texttt{screening\_scale="marginal"} 重现。两种尺度的原始记录均提供。
 \end{itemize}
 \medskip
-论文表 2 对模型 III、IV 的功效为 88\%、83\%。作者实际使用的尺度仍待原始代码核实。
+论文表 2 对模型 III、IV 的功效为 88\%、83\%。
 \end{frame}
 
 \begin{frame}{局限与复现}
@@ -151,4 +200,103 @@ $d=500$ 时，IPC 与 IPC-RCV 的经验功效分别为：
 \medskip
 {\scriptsize Zhang, Y. and Zhu, L. (2024). Projective independence tests in high dimensions: the curses and the cures. \emph{Biometrika}, 111(3), 1013--1027.}
 \end{frame}
+
+% Supplementary slides added after the original eleven frames.
+\appendix
+
+\begin{frame}{补充材料——模拟数据与信号结构}
+\small
+\[
+X\sim N_d(0,\Sigma),\qquad
+\Sigma_{jk}=0.5^{|j-k|},\qquad
+\varepsilon\sim N_d(0,I_d),\quad \varepsilon\perp X.
+\]
+\medskip
+\centering
+\begin{tabular}{lll}
+\toprule
+模型 & 数据生成 & 依赖结构\\
+\midrule
+I & $Y_j=\varepsilon_j$ & 独立\\[0.35em]
+II & $Y_j=X_j\,\mathbf{1}_{\{j\leq3\}}+\varepsilon_j$ & 稀疏线性\\[0.35em]
+III & $Y_j=5X_j^2\,\mathbf{1}_{\{j\leq3\}}+\varepsilon_j$ & 稀疏非线性\\[0.35em]
+IV & $Y_j=3\cos(X_j)+\varepsilon_j$ & 稠密非线性\\
+\bottomrule
+\end{tabular}
+\par\medskip
+\raggedright
+模型 II、III 将第 4 到 $d$ 列作为噪声。
+$n=150$，$d\in\{20,50,100,200,500\}$，每格重复 200 次。
+\note{项目中的实际生成设置见 experiments/simulate_paper.R。模型 II、III 按正文关于前三个协变量有信号的文字解释，其余列设为噪声。}
+\end{frame}
+
+\begin{frame}{补充材料——每折筛选与留出尺度}
+\small
+设训练集为 $\mathcal I_{\mathrm{tr}}$，检验集为
+$\mathcal I_{\mathrm{te}}$，筛选出的两侧列集合为 $\mathcal A_x,\mathcal A_y$。
+\[
+\begin{aligned}
+\text{筛选阶段}\qquad
+\sigma_{x,\mathrm{tr}}^2
+&=\operatorname{median}_{i\in\mathcal I_{\mathrm{tr}}}
+  \sum_{k=1}^{p}X_{ik}^2,\\
+\text{留出阶段}\qquad
+\sigma_{x,\mathrm{te}}^2
+&=\operatorname{median}_{i\in\mathcal I_{\mathrm{te}}}
+  \sum_{k\in\mathcal A_x}X_{ik}^2 .
+\end{aligned}
+\]
+$Y$ 侧按同样的规则计算。筛选时，该侧所有变量对评分共用训练尺度。
+\medskip
+\begin{itemize}
+\item \texttt{screening\_scale="joint"} 使用整组训练尺度，为 0.1.1 默认值。
+\item \texttt{screening\_scale="marginal"} 对各训练列分别取平方中位数。
+\item 显式指定 \texttt{sigma2\_x/y} 时，在对应侧的筛选和留出阶段使用该值。
+\end{itemize}
+\note{实现见 R/ipc_helpers.R 和 R/ipc_rcv_test.R。尺度在每折内计算，留出阶段使用入选列。联合尺度包含该侧全部训练列，常量列仍从候选中排除。}
+\end{frame}
+
+\begin{frame}[fragile]{补充材料——R 包调用示例}
+\small
+\begin{verbatim}
+library(ipcHD)
+set.seed(17)
+x <- matrix(rnorm(240), 30, 8)
+y <- matrix(rnorm(180), 30, 6)
+y[, 1] <- x[, 1]^2 + y[, 1]
+
+ipc_estimate(x, y)$ipc2
+ipc_test(x, y)
+fit <- ipc_rcv_test(x, y, s = 3, seed = 42,
+                    threads = 4)
+fit$p.value
+fit$details$fold1$selected$pairs
+fit$details$fold1$selected$screening
+\end{verbatim}
+\medskip
+最后两个输出分别记录入选变量对，以及实际使用的筛选引擎、尺度策略和线程数。
+\note{示例需要先安装 ipcHD 及其依赖。数据行是观测，列是变量。每个半样本有 15 行，满足当前 IPC-RCV 的输入要求。种子 17 用于数据，种子 42 用于分割。}
+\end{frame}
+
+\begin{frame}{补充材料——独立复核与版本兼容}
+\small
+\centering
+\begin{tabular}{p{.48\linewidth}p{.43\linewidth}}
+\toprule
+核对内容 & 结果\\
+\midrule
+旧版筛选的独立定义式重算 & 32 折、6,161,600 个候选分数\\[0.5em]
+逐变量尺度兼容路径 & 最大候选分数差约 $4.95\times10^{-13}$\\[0.5em]
+新版与旧版的基础 IPC & 4,000 次结果逐项一致\\[0.5em]
+新版与独立整组尺度诊断 & 600 次高维检验的 $p$ 值逐项一致\\
+\bottomrule
+\end{tabular}
+\par\medskip
+\raggedright
+两版完整模拟共享 8,000 次检验的数据种子和分割种子。
+\par\smallskip
+核对数值时固定数据与分割，比较随机波动时使用多次独立模拟。
+\note{数据依据为 results/scale-compatibility.csv 和 results/simulation-full-joint/validation.csv。独立旧版复核包括 16 次模拟的 32 个训练半样本。600 次整组尺度诊断覆盖 500 维的模型 I、III、IV，各 200 次。}
+\end{frame}
+
 \end{document}

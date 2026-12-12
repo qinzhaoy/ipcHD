@@ -6,8 +6,8 @@
 \input{tables.tex}
 \newcommand{\ipc}{\mathrm{IPC}}
 \title{高维独立性检验的 R 包实现与性能评估}
-\author{课程项目组\quad（两位成员姓名、学号待填）}
-\date{2026 年 11 月}
+\author{秦兆莹（2026001421）\quad 王安仪（2026001423）}
+\date{2026 年 12 月}
 \begin{document}
 \maketitle
 
@@ -98,7 +98,7 @@ $d$ & IPC & IPC-RCV\\
 \section{局限与复现}
 正态校准依赖定理 2 或定理 6 相应条件，模拟结论适用于所考察的数据生成机制。仅通过交互体现的依赖可能无法由成对筛选识别。归一化 IPC 在退化输入下无定义。缓存与参考路径的浮点求和顺序不同，极接近的候选分数可能交换排名。并行仅覆盖筛选评分，本实验硬件上的线程收益不直接推广至其他机器。
 
-完整模拟在上述机器用 4 个评分线程运行约 \FullMinutes{} 分钟，共 8000 次检验调用。所需数据由脚本生成，随机种子、环境、配置、原始记录和复现命令随源码提供。两人分别完成原始统计核心及模拟初稿，以及打包、筛选优化、并行与性能验证。外部依赖、复用和 AI 使用说明见 README。
+完整模拟在上述机器用 4 个评分线程运行约 \FullMinutes{} 分钟，共 8000 次检验调用。所需数据由脚本生成，随机种子、环境、配置、原始记录和复现命令随源码提供。王安仪负责核心统计函数与部分模拟实验，秦兆莹负责筛选加速优化、并行化、性能与对照实验及 R 包封装；详细分工、外部依赖、复用说明与 AI 工具使用声明见 README。
 
 \section*{参考文献}
 Zhang, Y. and Zhu, L. (2024). Projective independence tests in high dimensions: the curses and the cures. \emph{Biometrika}, 111(3), 1013--1027. \href{https://doi.org/10.1093/biomet/asad070}{doi:10.1093/biomet/asad070}.

@@ -1,8 +1,9 @@
 # Run from the repository root after installing ipcHD.
-# Rscript experiments/audit_simulation.R [output-directory]
+# Rscript experiments/audit_simulation.R [output-directory] [original-script-path]
 args <- commandArgs(trailingOnly=TRUE)
-stopifnot(length(args) <= 1L)
-out <- if (length(args)) args[1L] else "results/simulation-audit"
+stopifnot(length(args) <= 2L)
+out <- if (length(args) >= 1L) args[1L] else "results/simulation-audit"
+original_path <- if (length(args) >= 2L) args[2L] else "experiments/reference_simulate_paper.R"
 dir.create(out, recursive=TRUE, showWarnings=FALSE)
 RNGkind("Mersenne-Twister","Inversion","Rejection")
 
@@ -17,7 +18,6 @@ find_assignment <- function(node, name) {
   }
   NULL
 }
-original_path <- "../test/simulate_paper.R"
 current_path <- "experiments/simulate_paper.R"
 original_expr <- find_assignment(parse(original_path),"generate_data")
 current_expr <- find_assignment(parse(current_path),"generate_data")

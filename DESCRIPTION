@@ -2,13 +2,16 @@ Package: ipcHD
 Type: Package
 Title: Improved Projection Correlation Tests for High-Dimensional Data
 Version: 0.1.1
-Authors@R: person("IPC", "Course Project Team", email = "ipc-team@example.invalid",
-    role = c("aut", "cre"))
+Authors@R: c(
+    person("Zhaoying", "Qin", email = "2026001421@ruc.edu.cn",
+           role = c("aut", "cre")),
+    person("Anyi", "Wang", email = "2026001423@ruc.edu.cn",
+           role = "aut"))
 Description: Estimates improved projection covariance and correlation and
     implements two high-dimensional independence tests from Zhang and Zhu
     (2024) <doi:10.1093/biomet/asad070>. Refitted cross-validation uses
     memory-bounded caching and optional parallel scoring of variable pairs.
-License: file LICENSE
+License: MIT + file LICENSE
 Encoding: UTF-8
 Depends: R (>= 4.1.0)
 Imports: Rcpp, stats
