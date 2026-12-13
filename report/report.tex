@@ -2,7 +2,7 @@
 % 用 XeLaTeX 编译。正文、表格和参考文献均在本文件中，数据宏和插图来自 tables.tex 与 power.pdf。
 \documentclass[a4paper,11pt]{article}
 \usepackage[left=25mm,right=25mm,top=25mm,bottom=24mm,headheight=15pt,headsep=9mm]{geometry}
-\usepackage{amsmath,amssymb,booktabs,fontspec,fancyhdr,xcolor,graphicx,needspace,hyperref}
+\usepackage{amsmath,amssymb,booktabs,fontspec,fancyhdr,xcolor,graphicx,needspace,zhnumber,hyperref}
 % 优先使用思源宋体的 Noto 版本，常规 TeX Live 环境可使用自带的 Fandol 字体。
 \IfFontExistsTF{Noto Serif CJK SC}{
   \setmainfont{Noto Serif CJK SC}
@@ -31,9 +31,10 @@
 \setlength{\abovedisplayshortskip}{4pt}
 \setlength{\belowdisplayshortskip}{4pt}
 \raggedbottom
+\newcounter{reportsub}[section]
 \newcommand{\secname}[1]{\par\addvspace{11pt}\refstepcounter{section}%
-  \noindent{\sffamily\bfseries\large\color{ink}\thesection\quad #1}\par\nobreak}
-\newcommand{\lead}[1]{\par\noindent{\sffamily\bfseries #1}\enspace}
+  \noindent{\sffamily\bfseries\large\color{ink}\zhnumber{\arabic{section}}、#1}\par\nobreak}
+\newcommand{\lead}[1]{\par\stepcounter{reportsub}\noindent{\sffamily\bfseries \arabic{reportsub}.\enspace #1}\enspace}
 \newcommand{\bX}{\boldsymbol{X}}
 \newcommand{\bY}{\boldsymbol{Y}}
 \newcommand{\bA}{\boldsymbol{A}}
@@ -150,8 +151,8 @@
 \renewcommand{\floatpagefraction}{0.82}
 \clubpenalty=10000
 \widowpenalty=10000
-\renewcommand{\lead}[1]{\par\addvspace{3pt}%
-  \noindent{\sffamily\bfseries #1}\par\nobreak}
+\renewcommand{\lead}[1]{\par\addvspace{3pt}\stepcounter{reportsub}%
+  \noindent{\sffamily\bfseries \arabic{reportsub}.\enspace #1}\par\nobreak}
 \secname{R 包封装、筛选加速与并行化}
 我们将文献\,$[2]$ 的方法实现为非官方 R 包 \texttt{ipcHD}（0.1.1 版）。三个接口分别用于估计 IPC（\fn{ipc\_estimate}）、执行全样本检验（\fn{ipc\_test}）和执行带筛选的交叉检验（\fn{ipc\_rcv\_test}）。第 6、8 节考察两项主要开销，即构造角度核和给 $pq$ 个变量对评分。
 
