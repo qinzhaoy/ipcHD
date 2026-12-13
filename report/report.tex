@@ -179,22 +179,23 @@
 将 \texttt{screening\_scale} 设为 \texttt{"marginal"} 可复现 0.1.0 版的逐变量尺度。显式给定 \texttt{sigma2\_x} 或 \texttt{sigma2\_y} 时，该侧在两个阶段均使用给定值。两种默认尺度的比较见第 7 节。
 
 \secname{R 包正确性验证与性能基准}
-\lead{先验证数值，再比较耗时}
-包内测试使用 $n=4$ 至 $8$ 的纯 R 四重求和定义式核对 \fn{ipc\_estimate}。对 IPC-RCV 固定样本分割，逐折比较原串行、缓存串行、分块和多线程路径的入选变量对、统计量及 $p$ 值。测试还覆盖同分排序、常量列、低内存回退、非法输入和指定种子后的随机数状态恢复。源码包通过 \texttt{R CMD check --no-manual}。
+\lead{数值核对与通过标准}
+包内测试用 $n=4$ 至 $8$ 的纯 R 四重求和定义式核对角度核、U 中心化和 \fn{ipc\_estimate}，\texttt{all.equal()} 的容差设为 $10^{-8}$。测试还覆盖同分排序、常量列、低内存回退、非法输入和随机数状态恢复。源码包通过 \texttt{R CMD check --no-manual}。
 
-表 2 的五组规模中，所有路径在两折选出的变量对均一致。与原串行相比，候选分数的最大绝对差为 \texttt{\MaxScoreError}。缓存路径切换线程数或分块方式时，核对项也逐项一致。报告下面的计时差异因此对应这些输入下同一项统计计算。
+包内基准以原串行为参考，要求两折入选变量对及其顺序完全相同，候选分数、统计量和 $p$ 值的绝对差均不超过 $10^{-10}$。表 2 的五组规模全部通过。候选分数最大绝对差为 \texttt{\MaxScoreError}。
 
 \lead{性能基准如何测量}
-同一规模下的各实现共用输入、样本分割和 $s=6$。预热后重复测量 10 次，每次随机化执行顺序。对于耗时短的实现，每次计时连续执行多次检验后取平均，以减小计时器粒度的影响。计时从调用 \fn{ipc\_rcv\_test} 开始，到返回结果为止。数据生成、编译、绘图和正确性检查在计时前后单独完成。
+同一规模共用数据、分割、整组尺度和 $s=6$。初始种子为 \texttt{20261120}。各配置预热后，随机交错计时 10 次。耗时短的配置每次连续调用多次再取平均，以减小计时器粒度的影响。计时覆盖完整的 \fn{ipc\_rcv\_test} 调用。数据生成、编译、绘图及数值核对在计时区间之外。
 
-测试机器配有 Intel Core Ultra 9 285H（16 个逻辑处理器、31.43 GiB 可用物理内存）。软件为 Windows 11、R 4.6.1、GCC 14.3.0、Rcpp 1.1.2 和 RcppArmadillo 15.6.0-1。逐次计时、四分位数、实际线程数和工作区估算保存在 \texttt{results/benchmark-joint/}。
+测试机器为 Intel Core Ultra 9 285H（16 个逻辑处理器，31.43 GiB 可用物理内存）。软件为 Windows 11、R 4.6.1、GCC 14.3.0、Rcpp 1.1.2 和 RcppArmadillo 15.6.0-1。逐次计时、实际线程数和工作区估算见 \texttt{results/benchmark-joint/}。
 
 \begin{table}[htbp]
   \centering
-  {\small\sffamily 表 2\quad IPC-RCV 完整检验耗时中位数（单位：ms；分块组使用 4 线程及约 12 列核缓存预算）}\par
+  {\small\sffamily 表 2\quad 包内 IPC-RCV 完整检验耗时与额外筛选工作区}\par
   \smallskip
-  \renewcommand{\arraystretch}{1.19}
+  \renewcommand{\arraystretch}{1.12}
   \small
+  {\sffamily（a）五组规模的耗时中位数（ms）}\par\smallskip
   \begin{tabular*}{0.96\linewidth}{@{\extracolsep{\fill}}rrr rrrrr@{}}
     \toprule
     $n$ & $p$ & $q$ & 原串行 & 缓存 1 线程 & 缓存 2 线程 & 缓存 4 线程 & 分块 4 线程 \\
@@ -202,12 +203,29 @@
     \BenchmarkRows
     \bottomrule
   \end{tabular*}
+
+  \medskip
+  {\sffamily（b）$n=150$、$p=q=100$ 时的耗时分布与工作区}\par\smallskip
+  \newcommand{\BenchSerial}{原串行}
+  \newcommand{\BenchCacheOne}{缓存 1 线程}
+  \newcommand{\BenchCacheTwo}{缓存 2 线程}
+  \newcommand{\BenchCacheFour}{缓存 4 线程}
+  \newcommand{\BenchBlockedFour}{分块 4 线程}
+  \begin{tabular*}{0.88\linewidth}{@{\extracolsep{\fill}}lrrr@{}}
+    \toprule
+    实现 & 实际线程数 & 中位数 $[Q_1,Q_3]$（ms） & 额外筛选工作区（MiB） \\
+    \midrule
+    \BenchmarkDetailRows
+    \bottomrule
+  \end{tabular*}
+  \par\smallskip
+  {\footnotesize 工作区按核缓存和候选堆估算。原串行的 0.00 表示此项不占额外缓存。}
 \end{table}
 
-\lead{缓存带来的收益与分块的代价}
-以 $n=150$、$p=q=100$ 为例，原串行、缓存单线程和缓存四线程的完整检验耗时分别为 \RefTime{}、\CacheTime{} 和 \ParallelTime{} ms。缓存单线程相对原串行快 \CacheSpeedup{} 倍，四线程相对缓存单线程再快 \ParallelSpeedup{} 倍，总体为 \textbf{\TotalSpeedup{} 倍}。表 2 中较小的规模在缓存后单次调用已很短，增加线程的收益有限。
+\lead{缓存提速与分块代价}
+表 2(b) 中，同为单线程时，缓存把耗时中位数从 \RefTime{} ms 降至 \CacheTime{} ms（\CacheSpeedup{} 倍）。缓存四线程相对单线程再快 \ParallelSpeedup{} 倍，相对原串行快 \TotalSpeedup{} 倍。小规模 $(80,20,20)$ 下，缓存单线程和四线程分别为 2.12 与 2.25 ms，本次比较未见并行收益。
 
-同一规模下，分块四线程把估算的额外筛选工作区从 \FullCache{} MiB 降至 \SmallCache{} MiB，代价是按块重建部分核，耗时回升至 \BlockedTime{} ms。该内存指标以缓存和候选堆的分配量估算，衡量的是筛选所需的额外工作区。
+同为四线程时，分块将额外筛选工作区从 \FullCache{} MiB 降至 \SmallCache{} MiB，耗时升至 \BlockedTime{} ms。部分核需要按块重建，这解释了更低的内存占用与更长的运行时间同时出现。
 
 \secname{高维独立性检验模拟实验}
 \lead{数据生成与比较方式}
@@ -218,15 +236,17 @@
   \item 模型 III（稀疏非线性）：$Y_j=5X_j^2\,\mathbf{1}_{\{j\le 3\}}+\varepsilon_j$；
   \item 模型 IV（稠密非线性）：$Y_j=3\cos(X_j)+\varepsilon_j$。
 \end{itemize}
-模型 II、III 按原文描述把信号放在前 3 列。每个模型与维数的组合独立重复 200 次，两种检验共用模拟数据，IPC-RCV 的分割由单独种子生成。名义显著性水平为 $0.05$，每折选 $s=6$ 对变量。共执行 8,000 次检验，以拒绝比例和 95\% Wilson 区间汇报结果。
+模型 II、III 按原文描述把信号放在前 3 列。
+
+每个模型和维数组合独立重复 200 次，两种检验共用数据，分割独立设种子。逐次数据种子和分割种子均保存在 \texttt{raw\_results.csv}。名义水平为 5\%，每折选 $s=6$ 对。8,000 次检验的结果用拒绝比例及 95\% Wilson 区间汇报。
 
 \begin{table}[htbp]
   \centering
-  {\small\sffamily 表 3\quad 模型 I 的经验一类错误率及 95\% Wilson 区间（方括号内单位为百分点）}\par
+  {\small\sffamily 表 3\quad 模型 I 的拒绝次数和经验一类错误率（方括号为 95\% Wilson 区间，单位为百分点）}\par
   \smallskip
   \renewcommand{\arraystretch}{1.19}
   \small
-  \begin{tabular*}{0.76\linewidth}{@{\extracolsep{\fill}}rll@{}}
+  \begin{tabular*}{0.90\linewidth}{@{\extracolsep{\fill}}rll@{}}
     \toprule
     $d$ & IPC & IPC-RCV \\
     \midrule
@@ -243,12 +263,16 @@
 \end{figure}
 
 \lead{一类错误率与功效}
-先看零假设下的模型 I。表 3 中，$d=100$ 时 IPC-RCV 的拒绝率为 \textbf{\NullAtHundred{}}，高于 5\% 的名义水平。若真实拒绝率为 5\%，200 次重复对应的 Monte Carlo 标准误约为 1.5 个百分点。这组结果提示，有限样本下的正态校准误差值得结合功效一起看。
+表 3 中，$d=100$ 时，IPC-RCV 在零假设下拒绝 18/200 次（\textbf{9.0\%}，95\% Wilson 区间为 5.8\% 至 13.8\%）。$d=500$ 时拒绝 10/200 次（5.0\%）。功效比较应结合各维数下的一类错误率解读。
 
-图 1 中，维数增大时，全样本 IPC 在三个备择模型上的功效总体下降。模型 II、III 只有前 3 列含信号，尤其能反映成对筛选的作用。在 $d=500$ 时，从 IPC 到 IPC-RCV，模型 II 的经验功效从 \LinearIPC{} 升至 \LinearRCV{}，模型 III 从 \NonlinearIPC{} 升至 \NonlinearRCV{}，模型 IV 从 \DenseIPC{} 升至 \DenseRCV{}。这些比较对应本节指定的模型和尺度。
+图 1 中，全样本 IPC 在三个备择模型上的功效随维数总体下降。在 $d=500$ 的稀疏非线性模型 III 下，IPC 与 IPC-RCV 分别拒绝 17/200 和 192/200 次（\NonlinearIPC{} 与 \NonlinearRCV{}）。同维数下，模型 II 的经验功效从 \LinearIPC{} 升至 \LinearRCV{}，模型 IV 从 \DenseIPC{} 升至 \DenseRCV{}。
 
 \lead{筛选尺度为什么重要}
-固定 $d=500$ 时的 200 组数据和分割，只把逐变量尺度改为训练半样本整组尺度，模型 III 的 IPC-RCV 功效从 \OldNonlinearRCV{} 升到 \NonlinearRCV{}，模型 IV 从 \OldDenseRCV{} 升到 \DenseRCV{}。一维角度核为 $|\arctan(z_i/\sigma)-\arctan(z_j/\sigma)|$。尺度较大时，它近似为 $|z_i-z_j|/\sigma$。改变尺度会改变各列的非线性变换，并可能改变变量对的筛选顺序。
+固定 $d=500$ 时的 200 组数据和分割，只把逐变量尺度改为训练半样本整组尺度，模型 III 的 IPC-RCV 功效从 \OldNonlinearRCV{} 升到 \NonlinearRCV{}，模型 IV 从 \OldDenseRCV{} 升到 \DenseRCV{}。
+
+按种子配对后，模型 III 有 177 组由不拒绝变为拒绝，1 组反向变化。
+
+一维角度核为 $|\arctan(z_i/\sigma)-\arctan(z_j/\sigma)|$。尺度较大时，它近似为 $|z_i-z_j|/\sigma$。改变尺度会改变各列的非线性变换，并可能改变变量对的筛选顺序。
 
 为区分尺度变化与程序误差，我们对 16 组存档数据的 32 折筛选用纯 R 互异索引求和重算了 6,161,600 个候选分数，最大绝对差约为 $4.95\times10^{-13}$。数据生成用独立的 AR(1) 递推核对了 40 组，并复核了 8,000 条拒绝记录和 40 个汇总单元。两版的 4,000 次全样本 IPC 结果相同。另有 600 次 $d=500$ 的 IPC-RCV $p$ 值与整组尺度的独立诊断逐项一致。
 
@@ -265,12 +289,8 @@
   \item \textbf{大样本筛选（\texttt{V4b}）}。一维变换后的角度核等价于一维距离核，因此可用基于 Fenwick 树的 Huo--Sz\'ekely 算法\,$[3]$。每个变量对的评分复杂度为 $O(m\log m)$，工作区由 $O((p+q)m^2)$ 降至 $O((p+q)m)$。合并时使用 \texttt{long double} 减小抵消误差。
 \end{enumerate}
 
-\lead{各项优化节省了什么}
-在 $(n,p,q)=(150,500,500)$ 的四线程筛选中，\texttt{V1}、\texttt{V2} 将分配开销从 21.9 ms 降至 0.14 ms，将构造开销从 129.0 ms 降至 14.9 ms。此后，评分占耗时的 91.3\%，成为主要瓶颈。
-
-同一规模下，直接调用 Windows 默认参考 Rblas 做矩阵乘法，单线程筛选耗时约 1691 ms。用 \texttt{V3c} 微内核时，四线程和八线程分别耗时 38.3 和 23.9 ms。四线程标量实现为 63.5 ms。在 $(600,100,100)$ 下，$K$ 分块把评分阶段从 58.5 ms 降至 26.7 ms。这些数字衡量筛选步骤，完整检验的计时见表 4。
-
-在四线程的多维估计基准中，\texttt{E2} 在 $(n,p)=(500,500)$ 下把单次估计从 61.04 ms 降至 5.03 ms，在 $(1000,200)$ 下从 98.22 ms 降至 11.17 ms。相对 \texttt{E0} 的最大绝对误差为 $1.3\times10^{-16}$。
+\lead{分步剖析}
+在 $(150,500,500)$ 的四线程筛选中，\texttt{V1}、\texttt{V2} 将核构造耗时从 129.0 ms 降至 14.9 ms。此后评分占耗时的 91.3\%，成为下一步优化目标。在四线程的多维估计基准中，\texttt{E2} 在 $(n,p)=(500,500)$ 下将单次估计从 61.04 ms 降至 5.03 ms，相对 \texttt{E0} 的最大绝对误差为 $1.3\times10^{-16}$。完整检验的计时见表 4。
 
 \input{accel_table_rows.tex}
 \begin{table}[htbp]
@@ -286,12 +306,17 @@
     \AccelerationRows
     \bottomrule
   \end{tabular*}
+  \par\smallskip
+  {\footnotesize 存档中的缓存与原型路径均单独预热。原串行路径未单独预热，相应比值供参照。}
 \end{table}
 
 \lead{完整检验的收益与一致性}
-表 4 计入 R 层开销、两折筛选和留出检验。每个规模预热后交错计时，重复 6 或 10 次。7 组规模的两折入选对均与包内实现一致，$p$ 值最大绝对差为 $3.33\times10^{-16}$。
+表 4 计入 R 层开销、两折筛选和留出检验。各规模交错计时 6 或 10 次。原型与包内实现须在两折选出同序的变量对，且满足 $|\Delta p|<10^{-12}$、$|\Delta Z|<10^{-11}$。七组规模全部通过，存档中 $|\Delta p|$ 最大为 $3.33\times10^{-16}$。
 
-在 $(150,100,100)$ 下，原型相对表 4 同轮的原串行基线快 \textbf{106 倍}，相对同轮包内缓存四线程快 3.13 倍。表 2 的 41 倍衡量的是包内缓存四线程相对原串行的收益。在 $(1200,50,50)$ 下，原型选用 \texttt{V4b}，相对同轮包内缓存四线程快 24.85 倍。
+\begin{samepage}
+主要比较同为四线程的两列。在 $(150,100,100)$ 下，包内缓存与原型的耗时中位数分别为 28.97 和 9.26 ms，四分位区间分别为 [24.12, 44.97] 和 [7.18, 15.03] ms，原型相对提速 \textbf{3.13 倍}。在 $(1200,50,50)$ 下，原型选用 \texttt{V4b}，相对同轮包内缓存四线程快 24.85 倍。
+\par
+\end{samepage}
 
 \begin{figure}[htbp]
   \centering
@@ -307,7 +332,7 @@
 在 $(2400,50,50)$ 的早期筛选基准中，$O(m\log m)$ 的 \texttt{V4} 相对未做 $K$ 分块的 \texttt{V3b} 快 10.8 倍，估算的筛选工作区由 548.9 MiB 降至 2.44 MiB。在 $(600,100,100)$ 的 40 MiB 预算实验中，\texttt{V4b} 两折筛选的工作区约 1.18 MiB，耗时 47.97 ms。同一设置下，分块 \texttt{V0} 的完整检验耗时 2666.9 ms，涵盖了更广的步骤。在早期精度核查中，\texttt{V4} 与 \texttt{V3b} 在非线性、零假设和含重复值的样本上的候选得分最大绝对差约为 $3.0\times10^{-15}$。
 
 \lead{400 组合成数据上的检验结果}
-图 2(b) 按存档种子重建 $d=500$ 的模型 I、III 数据各 200 组。原型与包内实现的 400 次拒绝判定全部一致，$p$ 值最大绝对差为 $2.89\times10^{-15}$。在每种配置各执行一轮的计时中，包内四线程耗时 159.38 s，原型四线程和八线程分别耗时 23.08 s 和 24.48 s。图中另列三种配置共用的一次数据生成开销。
+图 2(b) 按存档种子重建 $d=500$ 的模型 I、III 数据各 200 组。原型与包内实现的 400 次拒绝判定全部一致，$p$ 值最大绝对差为 $2.89\times10^{-15}$。在每种配置各执行一轮的计时中，包内四线程耗时 159.38 s，原型四线程和八线程分别耗时 23.08 s 和 24.48 s。同批数据的生成耗时在图中单列。
 
 \Needspace{6\baselineskip}
 \secname{综合局限、复现与项目分工}

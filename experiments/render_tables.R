@@ -24,7 +24,8 @@ null <- subset(sim, model=="I")
 null_rows <- vapply(sort(unique(null$d)), function(dim) {
   a <- subset(null, d==dim)
   a <- a[match(c("IPC","IPC-RCV"),a$method), ]
-  cells <- sprintf("%.1f\\%% [%.1f, %.1f]",100*a$rate,100*a$ci95_low,100*a$ci95_high)
+  cells <- sprintf("%d/%d (%.1f\\%%) [%.1f, %.1f]",
+                   a$rejections,a$n_done,100*a$rate,100*a$ci95_low,100*a$ci95_high)
   paste0(paste(c(dim,cells),collapse=" & "),row_end)
 }, character(1))
 cell <- function(method, model, d) {
@@ -37,6 +38,15 @@ one <- subset(b,name=="cached-1")
 four <- subset(b,name=="cached-4")
 blocked <- subset(b,name=="blocked-4")
 
+detail_labels <- c("reference"="\\BenchSerial", "cached-1"="\\BenchCacheOne",
+                   "cached-2"="\\BenchCacheTwo", "cached-4"="\\BenchCacheFour",
+                   "blocked-4"="\\BenchBlockedFour")
+detail <- b[match(names(detail_labels), b$name), ]
+detail_rows <- paste0(sprintf("%s & %d & %.2f [%.2f, %.2f] & %.2f",
+                              unname(detail_labels), detail$used, detail$median_ms,
+                              detail$q1_ms, detail$q3_ms, detail$extra_mb), row_end)
+
+
 # Wall time for the original run, with the last recorded completion.
 run_log <- readLines(file.path(sim_dir,"run_log.txt"), warn=FALSE)
 stamp <- function(lines) as.POSIXct(substr(lines, 1, 19), tz="Asia/Shanghai")
@@ -46,7 +56,7 @@ stopifnot(length(start)==1L, length(finish)==1L)
 minutes <- as.numeric(difftime(stamp(finish),stamp(start),units="mins"))
 
 writeLines(c("% Generated with experiments/render_tables.R.", rows("BenchmarkRows",bench_rows),
-  rows("NullRows",null_rows),
+  rows("BenchmarkDetailRows",detail_rows), rows("NullRows",null_rows),
   macro("RefTime",sprintf("%.1f",ref$median_ms)),
   macro("CacheTime",sprintf("%.1f",one$median_ms)),
   macro("ParallelTime",sprintf("%.1f",four$median_ms)),
