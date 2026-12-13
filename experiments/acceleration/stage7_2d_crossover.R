@@ -1,21 +1,22 @@
 # Stage 7: 2D Crossover Frontier n*(p) between V3c (avx2_4x3_bk512) and V4b (fast O(m log m)),
-# V4a vs V4b optimization check, and low-memory budget (8 MiB) comparison!
+# and V4a vs V4b checks. The 40 MiB budget experiment is in stage7_lowmem.R.
 suppressPackageStartupMessages({
   library(ipcHD)
   library(Rcpp)
 })
 
-root <- "D:/2024zhang_zhu2/2024zhang_zhu/accel-process"
-out_dir <- file.path(root, "results/stage7")
+source("experiments/acceleration/paths.R")
+results_dir <- acceleration_results_dir("results/acceleration-rerun")
+out_dir <- file.path(results_dir, "stage7")
 dir.create(out_dir, recursive = TRUE, showWarnings = FALSE)
 
 Sys.setenv(PKG_CXXFLAGS = "-O2 -fopenmp", PKG_LIBS = "-fopenmp")
-sourceCpp(file.path(root, "scripts/stage0_profile.cpp"))
+sourceCpp(file.path(acceleration_source_dir, "stage0_profile.cpp"))
 
 Sys.setenv(PKG_CXXFLAGS = "-O3 -march=native -fopenmp", PKG_LIBS = "-fopenmp")
-sourceCpp(file.path(root, "scripts/stage6_v3_tuning.cpp"))
-sourceCpp(file.path(root, "scripts/stage3_v4_nlogn.cpp"))
-sourceCpp(file.path(root, "scripts/stage7_2d_crossover.cpp"), rebuild = TRUE)
+sourceCpp(file.path(acceleration_source_dir, "stage6_v3_tuning.cpp"))
+sourceCpp(file.path(acceleration_source_dir, "stage3_v4_nlogn.cpp"))
+sourceCpp(file.path(acceleration_source_dir, "stage7_2d_crossover.cpp"), rebuild = TRUE)
 
 make_case <- function(n, p, q, seed) {
   set.seed(seed)
@@ -117,37 +118,3 @@ cmp <- cmp[order(cmp$p, cmp$n), ]
 write.csv(cmp, file.path(out_dir, "frontier_2d.csv"), row.names = FALSE)
 cat("\n=== 2D Crossover Frontier (V3c_bk512 vs V4b_fast, 4 threads) ===\n")
 print(cmp, row.names = FALSE)
-
-# 3. Low-memory budget experiment: n=600, p=q=100, max_memory_mb = 8 MiB (V0 blocked vs V4b!)
-cat("\n=== Low-Memory Budget Test: n=600, p=q=100, budget=8 MiB ===\n")
-dat_lm <- make_case(600L, 100L, 100L, 73001L)
-tr1 <- which(dat_lm$split == 1L); tr2 <- which(dat_lm$split == 2L)
-xtr1 <- dat_lm$x[tr1, ]; ytr1 <- dat_lm$y[tr1, ]; xtr2 <- dat_lm$x[tr2, ]; ytr2 <- dat_lm$y[tr2, ]
-sx1 <- rep(median(rowSums(xtr1^2)), 100L); sy1 <- rep(median(rowSums(ytr1^2)), 100L)
-sx2 <- rep(median(rowSums(xtr2^2)), 100L); sy2 <- rep(median(rowSums(ytr2^2)), 100L)
-
-# Warm-up
-invisible(ipc_rcv_test(dat_lm$x, dat_lm$y, s = 6L, split = dat_lm$split, threads = 4L, max_memory_mb = 8))
-invisible(screen_v4b_fast_cpp(xtr1, ytr1, sx1, sy1, 6L, 4L))
-
-lm_rows <- list()
-for (r in 1:6) {
-  t0 <- now_ms()
-  fit_lm <- ipc_rcv_test(dat_lm$x, dat_lm$y, s = 6L, split = dat_lm$split, threads = 4L, max_memory_mb = 8)
-  t_v0_blk <- now_ms() - t0
-  f1 <- screen_v4b_fast_cpp(xtr1, ytr1, sx1, sy1, 6L, 4L)
-  f2 <- screen_v4b_fast_cpp(xtr2, ytr2, sx2, sy2, 6L, 4L)
-  t_v4 <- f1$total_screen_ms + f2$total_screen_ms
-  lm_rows[[r]] <- data.frame(
-    rep = r, v0_blocked_8mb_ms = t_v0_blk,
-    v0_extra_mb = fit_lm$details$fold1$selected$screening$extra_memory_mb,
-    v4b_ms = t_v4, v4b_mem_mb = f1$mem_mb
-  )
-}
-lm_df <- do.call(rbind, lm_rows)
-write.csv(lm_df, file.path(out_dir, "low_memory_8mb.csv"), row.names = FALSE)
-cat(sprintf("V0 blocked (budget=8 MiB, used=%.2f MiB): median = %.2f ms\n",
-            median(lm_df$v0_extra_mb), median(lm_df$v0_blocked_8mb_ms)))
-cat(sprintf("V4b O(m log m) (used=%.2f MiB):            median = %.2f ms (%.1fx faster!)\n",
-            median(lm_df$v4b_mem_mb), median(lm_df$v4b_ms),
-            median(lm_df$v0_blocked_8mb_ms) / median(lm_df$v4b_ms)))

@@ -5,17 +5,18 @@ suppressPackageStartupMessages({
   library(Rcpp)
 })
 
-root <- "D:/2024zhang_zhu2/2024zhang_zhu/accel-process"
-out_dir <- file.path(root, "results/stage2")
+source("experiments/acceleration/paths.R")
+results_dir <- acceleration_results_dir("results/acceleration-rerun")
+out_dir <- file.path(results_dir, "stage2")
 dir.create(out_dir, recursive = TRUE, showWarnings = FALSE)
 
 # V0 profiler at -O2 (exact ipcHD 0.1.1 flags)
 Sys.setenv(PKG_CXXFLAGS = "-O2 -fopenmp", PKG_LIBS = "-fopenmp")
-sourceCpp(file.path(root, "scripts/stage0_profile.cpp"))
+sourceCpp(file.path(acceleration_source_dir, "stage0_profile.cpp"))
 
 # Stage 2 kernels at -O3 -march=native (enables AVX2 + FMA!)
 Sys.setenv(PKG_CXXFLAGS = "-O3 -march=native -fopenmp", PKG_LIBS = "-fopenmp")
-sourceCpp(file.path(root, "scripts/stage2_v3_gemm.cpp"), rebuild = TRUE)
+sourceCpp(file.path(acceleration_source_dir, "stage2_v3_gemm.cpp"), rebuild = TRUE)
 
 make_case <- function(n, p, q, seed) {
   set.seed(seed)

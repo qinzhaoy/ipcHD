@@ -1,13 +1,14 @@
 # Stage 9: Generate Phase 2 summary figures (fig4, fig5, fig6)
-root <- "D:/2024zhang_zhu2/2024zhang_zhu/accel-process"
-fig_dir <- file.path(root, "results/figures")
+source("experiments/acceleration/paths.R")
+results_dir <- acceleration_results_dir()
+fig_dir <- file.path(results_dir, "figures")
 dir.create(fig_dir, recursive = TRUE, showWarnings = FALSE)
 pdf_dev <- if (capabilities("cairo")) grDevices::cairo_pdf else grDevices::pdf
 
 # --- Figure 4: Stage 6 V3 Micro-kernel / K-blocking & 16-Core Thread Scaling ---
-s6_o2 <- read.csv(file.path(root, "results/stage6/microkernel_summary_O2portable.csv"))
-s6_o3 <- read.csv(file.path(root, "results/stage6/microkernel_summary_O3native.csv"))
-s6_th <- read.csv(file.path(root, "results/stage6/thread_scaling_summary.csv"))
+s6_o2 <- read.csv(file.path(results_dir, "stage6/microkernel_summary_O2portable.csv"))
+s6_o3 <- read.csv(file.path(results_dir, "stage6/microkernel_summary_O3native.csv"))
+s6_th <- read.csv(file.path(results_dir, "stage6/thread_scaling_summary.csv"))
 
 pdf_dev(file.path(fig_dir, "fig4_v3_tuning_and_threads.pdf"), width = 10.6, height = 4.5)
 par(mfrow = c(1, 2), mar = c(5.2, 4.4, 2.8, 1.0), mgp = c(2.6, 0.7, 0), las = 1)
@@ -54,7 +55,7 @@ legend("topright", legend = c("Total screening", "Scoring (4x3 bk512)", "Fill (1
 dev.off()
 
 # --- Figure 5: 2D Crossover Frontier Phase Diagram (p x n) ---
-f2d <- read.csv(file.path(root, "results/stage7/frontier_2d.csv"))
+f2d <- read.csv(file.path(results_dir, "stage7/frontier_2d.csv"))
 ps <- sort(unique(f2d$p)); ns <- sort(unique(f2d$n))
 zmat <- matrix(NA_real_, nrow = length(ps), ncol = length(ns))
 for (i in seq_along(ps)) {
@@ -86,9 +87,9 @@ for (i in seq_along(ps)) {
 box()
 dev.off()
 
-# --- Figure 6: End-to-End Speedup & Real 400-Trial 500-Dim Simulation Wall Time ---
-e2e <- read.csv(file.path(root, "results/stage8/e2e_summary.csv"))
-sim9 <- read.csv(file.path(root, "results/stage9/real_sim_timing.csv"))
+# --- Figure 6: End-to-End Speedup & Synthetic 400-Trial 500-Dim Simulation Wall Time ---
+e2e <- read.csv(file.path(results_dir, "stage8/e2e_summary.csv"))
+sim9 <- read.csv(file.path(results_dir, "stage9/real_sim_timing.csv"))
 
 pdf_dev(file.path(fig_dir, "fig6_e2e_and_realsim.pdf"), width = 10.6, height = 4.5)
 par(mfrow = c(1, 2), mar = c(5.2, 4.4, 2.8, 1.0), mgp = c(2.6, 0.7, 0), las = 1)
@@ -109,19 +110,19 @@ text(bp1, ad$speedup_vs_v0_cached, labels = sprintf("%.1fx", ad$speedup_vs_v0_ca
 legend("topleft", legend = c("Auto-selected V3c (AVX2 4x3 bk512)", "Auto-selected V4b (O(m log m))"),
        fill = c("#2B6CB0", "#C53030"), border = NA, bty = "n", cex = 0.82)
 
-# Panel B: Real 400-trial 500-dim simulation wall time (stacked: datagen + test)
+# Panel B: Synthetic 400-trial 500-dim simulation wall time (stacked: datagen + test)
 datagen_s <- sim9$with_datagen_sec - sim9$test_only_sec
 smat <- rbind(datagen = datagen_s, test = sim9$test_only_sec)
 colnames(smat) <- c("V0 ipcHD 0.1.1\n(4 threads)", "Adaptive V3c\n(4 threads)", "Adaptive V3c\n(8 threads)")
 bp2 <- barplot(smat, col = c("#A0AEC0", "#DD6B20"), border = NA,
                ylim = c(0, max(sim9$with_datagen_sec) * 1.2),
                ylab = "Total wall-clock time (seconds, 400 trials)",
-               main = "Real 500-Dim Simulation (Model I & III, 400 Calls)")
+               main = "500-Dim Synthetic Simulation (Model I & III, 400 Calls)")
 text(bp2, sim9$with_datagen_sec,
      labels = sprintf("%.1f s total\n(test %.1f s, %.1fx)",
                       sim9$with_datagen_sec, sim9$test_only_sec, sim9$speedup_test_only),
      pos = 3, cex = 0.80, font = 2)
-legend("topright", legend = c("AR(1) data generation (R)", "400x ipc_rcv_test() calls"),
+legend("topright", legend = c("AR(1) data generation (R)", "400 IPC-RCV tests"),
        fill = c("#A0AEC0", "#DD6B20"), border = NA, bty = "n", cex = 0.84)
 dev.off()
 

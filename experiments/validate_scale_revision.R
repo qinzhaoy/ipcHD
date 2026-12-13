@@ -1,6 +1,8 @@
 # Check the rerun against the archived IPC results and independent scale diagnosis.
-# Rscript experiments/validate_scale_revision.R
-root <- "results/simulation-full-joint"
+# Rscript experiments/validate_scale_revision.R [simulation-dir]
+args <- commandArgs(trailingOnly = TRUE)
+if (length(args) > 1L) stop("Usage: Rscript experiments/validate_scale_revision.R [simulation-dir]")
+root <- if (length(args)) args[[1L]] else "results/simulation-full-joint"
 new <- read.csv(file.path(root,"raw_results.csv"))
 old <- read.csv("results/simulation-full/raw_results.csv")
 oracle <- read.csv("results/pooled-scale-audit/raw.csv")

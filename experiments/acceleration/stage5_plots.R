@@ -1,13 +1,14 @@
 # Stage 5: Generate clean summary figures from Stage 1-4 CSV results
-root <- "D:/2024zhang_zhu2/2024zhang_zhu/accel-process"
-fig_dir <- file.path(root, "results/figures")
+source("experiments/acceleration/paths.R")
+results_dir <- acceleration_results_dir()
+fig_dir <- file.path(results_dir, "figures")
 dir.create(fig_dir, recursive = TRUE, showWarnings = FALSE)
 
 pdf_dev <- if (capabilities("cairo")) grDevices::cairo_pdf else grDevices::pdf
 
 # --- Figure 1: Ablation breakdown at n=150, threads=4, p=q in {100, 300, 500} ---
-s1 <- read.csv(file.path(root, "results/stage1/summary_O3native.csv"))
-s2 <- read.csv(file.path(root, "results/stage2/summary.csv"))
+s1 <- read.csv(file.path(results_dir, "stage1/summary_O3native.csv"))
+s2 <- read.csv(file.path(results_dir, "stage2/summary.csv"))
 
 dims <- c(100L, 300L, 500L)
 pdf_dev(file.path(fig_dir, "fig1_ablation_stacked.pdf"), width = 10.5, height = 4.2)
@@ -44,8 +45,8 @@ for (d in dims) {
 dev.off()
 
 # --- Figure 2: Crossover curve V3b (O(m^2)) vs V4 (O(m log m)) + Memory ---
-s3_coarse <- read.csv(file.path(root, "results/stage3/summary.csv"))
-s3_fine   <- read.csv(file.path(root, "results/stage3/fine_summary.csv"))
+s3_coarse <- read.csv(file.path(results_dir, "stage3/summary.csv"))
+s3_fine   <- read.csv(file.path(results_dir, "stage3/fine_summary.csv"))
 s3 <- rbind(s3_coarse, s3_fine)
 s3 <- s3[order(s3$n, s3$variant), ]
 
@@ -87,7 +88,7 @@ legend("topleft",
 dev.off()
 
 # --- Figure 3: Multivariate ipc_estimate() speedup (4 threads) ---
-s4 <- subset(read.csv(file.path(root, "results/stage4/summary.csv")), threads == 4)
+s4 <- subset(read.csv(file.path(results_dir, "stage4/summary.csv")), threads == 4)
 cases <- unique(s4[c("n", "p")])
 cases <- cases[order(cases$n, cases$p), ]
 labels <- sprintf("n=%d\np=%d", cases$n, cases$p)

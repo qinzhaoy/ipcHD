@@ -9,12 +9,13 @@ args <- commandArgs(trailingOnly = TRUE)
 build_tag <- if (length(args) >= 1L) args[1L] else "O3native"
 cxx_flags <- if (build_tag == "O2portable") "-O2 -fopenmp" else "-O3 -march=native -fopenmp"
 
-root <- "D:/2024zhang_zhu2/2024zhang_zhu/accel-process"
-out_dir <- file.path(root, "results/stage6")
+source("experiments/acceleration/paths.R")
+results_dir <- acceleration_results_dir("results/acceleration-rerun")
+out_dir <- file.path(results_dir, "stage6")
 dir.create(out_dir, recursive = TRUE, showWarnings = FALSE)
 
 Sys.setenv(PKG_CXXFLAGS = cxx_flags, PKG_LIBS = "-fopenmp")
-sourceCpp(file.path(root, "scripts/stage6_v3_tuning.cpp"), rebuild = TRUE)
+sourceCpp(file.path(acceleration_source_dir, "stage6_v3_tuning.cpp"), rebuild = TRUE)
 
 make_case <- function(n, p, q, seed) {
   set.seed(seed)

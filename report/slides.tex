@@ -1,10 +1,10 @@
 % !TeX program = xelatex
-% 仅参考 main.tex 的 Madrid 样式，IPC 汇报内容沿用课程要求版。
-% XeLaTeX 编译两次；无需外部图片或源码文件。
+% 使用 XeLaTeX 编译。表格与插图由 ipcHD/experiments/render_tables.R 生成。
 \documentclass[11pt]{beamer}
 \usetheme{Madrid}
 \usepackage[UTF8,fontset=fandol]{ctex}
-\usepackage{amsmath,booktabs,array,tabularx,listings}
+\usepackage{amsmath,booktabs,array,tabularx,listings,graphicx}
+\input{tables.tex}
 \usefonttheme{professionalfonts}
 \usepackage{unicode-math}
 \setmathfont{Latin Modern Math}
@@ -36,18 +36,18 @@
 \newcommand{\captionline}[1]{{\scriptsize\color{Muted}#1}\par}
 \newcommand{\takeaway}[1]{\vfill\par{\footnotesize\color{Navy}#1\par}}
 \author[汇报人]{汇报人：王安仪，秦兆莹}
-\title[IPC 三个函数实现]{基于改进投影相关的高维独立性检验}
+\title[ipcHD 课程项目]{基于改进投影相关的高维独立性检验}
 \institute[]{}
 \date[2026.11]{2026 年 11 月 24 日}
-\hypersetup{pdftitle={IPC 三个函数实现：Madrid 格式版},pdfauthor={}}
+\hypersetup{pdftitle={基于改进投影相关的高维独立性检验},pdfauthor={王安仪，秦兆莹}}
 \begin{document}
 \begin{frame}
 \titlepage
-\note{本页为参考格式的封面。汇报内容为三个IPC串行函数的实现，作者姓名仍待填写。}
+\note{介绍 ipcHD 方法实现、包内性能基准和独立加速原型。}
 \end{frame}
 \begin{frame}{综述}
 \tableofcontents
-\note{本报告沿用课程要求版主线：问题与方法、实现与优化、验证与实验、复现与局限。只借用参考文件的版式。}
+\note{汇报顺序为问题与方法、实现与优化、验证与实验。}
 \end{frame}
 
 \section{问题背景}
@@ -129,34 +129,25 @@ H_1: X \notindep Y.
 % \note{课程关心计算问题，因此先交代瓶颈，而不是先介绍文件。论文定义式如果直接枚举四个索引，会有四次方开销。当前实现利用等价的矩阵化公式，主要计算变成角度矩阵、行和和内积。公式化简的收益和把实现放到 C++ 的收益要在实验中分开。RCV 的主要额外开销是遍历所有变量对，容量 s 的堆只减少候选保存和排序的开销，不会免掉全部比较。R 保留输入检查和控制流程。下一页开始沿一次估计的实际执行顺序解释代码。}
 % \end{frame}
 
-\begin{frame}[fragile]{IPC估计}
+\begin{frame}{IPC 估计}
+记 $A_{ij}$、$B_{ij}$ 为 $X$ 和 $Y$ 的角度矩阵元素。
 \[
-	\begin{aligned}
-		\widehat{\operatorname{IPCov}}_n^{\,2}(X,Y)
-		={}&
-		\{n(n-1)\}^{-1}
-		\sum_{(i,j)}
-		A(X_i,X_j)A(Y_i,Y_j)
-		\\[0.2em]
-		&-2\{n(n-1)(n-2)\}^{-1}
-		\sum_{(i,j,k)}
-		A(X_i,X_j)A(Y_i,Y_k)
-		\\[0.2em]
-		&+\{n(n-1)(n-2)(n-3)\}^{-1}
-		\sum_{(i,j,k,l)}
-		A(X_i,X_j)A(Y_k,Y_l).
-	\end{aligned}
-	\]
-指标 \((i,j)\)、\((i,j,k)\) 和 \((i,j,k,l)\)必须两两不同。
+\begin{aligned}
+M_2 &= \frac{1}{n(n-1)} \sum_{(i,j)} A_{ij}B_{ij},\\
+M_3 &= \frac{1}{n(n-1)(n-2)} \sum_{(i,j,k)} A_{ij}B_{ik},\\
+M_4 &= \frac{1}{n(n-1)(n-2)(n-3)} \sum_{(i,j,k,\ell)} A_{ij}B_{k\ell}.
+\end{aligned}
+\]
+每一项只遍历下标两两互异的有序组合。
 \[
+\begin{aligned}
+\widehat{\operatorname{IPCov}}_n^{\,2}(X,Y)
+   &= M_2-2M_3+M_4,\\[0.3ex]
 \widehat{\operatorname{IPC}}_n^{\,2}(X,Y)
-=
-\frac{
-	\widehat{\operatorname{IPCov}}_n^{\,2}(X,Y)
-}{
-	\widehat{\operatorname{IPCov}}_n(X,X)\,
-	\widehat{\operatorname{IPCov}}_n(Y,Y)
-}.
+   &= \frac{\widehat{\operatorname{IPCov}}_n^{\,2}(X,Y)}
+            {\widehat{\operatorname{IPCov}}_n(X,X)\,
+             \widehat{\operatorname{IPCov}}_n(Y,Y)}.
+\end{aligned}
 \]
 \end{frame}
 \begin{frame}[fragile]{IPC估计：角度矩阵的计算}
@@ -183,7 +174,7 @@ w_i=\frac{(\sigma_x,x_i^{\mathsf T})^{\mathsf T}}
 \end{column}
 
 
-\begin{column}{0.64\textwidth}
+\begin{column}{0.61\textwidth}
 \captionline{源码位置：ipc\_backend.cpp / angular()} 
 \begin{lstlisting}[language=C++]
 // [1] 
@@ -206,10 +197,10 @@ for (arma::uword i = 0; i < z.n_rows; ++i) {
 \begin{column}{0.37\textwidth}
 \step{2}求内积
 \[
-G_{ij}=w_i^{\mathsf T} w_i, G=WW^\top.
+\begin{gathered}G_{ij}=w_i^\top w_j,\\ G=WW^\top.\end{gathered}
 \]
 \end{column}
-\begin{column}{0.64\textwidth}
+\begin{column}{0.61\textwidth}
 \begin{lstlisting}[language=C++]
 // [2] 
 arma::mat a = w * w.t();
@@ -222,12 +213,12 @@ arma::mat a = w * w.t();
 \begin{column}{0.37\textwidth}
 \step{3}转换为角度
 \[
-A_{ij}=\arccos(G_{ij}), A_{ii}=0.
+\begin{gathered} A_{ij}=\arccos(G_{ij}),\\ A_{ii}=0.\end{gathered}
 \]
 利用对称性：$
 A_{ji}=A_{ij}.$
 \end{column}
-\begin{column}{0.64\textwidth}
+\begin{column}{0.61\textwidth}
 \begin{lstlisting}[language=C++]
 // [3]
 for (arma::uword i = 0; i < a.n_rows; ++i) {
@@ -263,11 +254,10 @@ c=\frac{\sum_i r_i}{(n-1)(n-2)}.
 \]
 \step{3} 对称赋值、对角赋零
 \[
-\widetilde A_{ji}=\widetilde A_{ij},
-\widetilde A_{ii}=0.
+\begin{gathered} \widetilde A_{ji}=\widetilde A_{ij},\\ \widetilde A_{ii}=0.\end{gathered}
 \]
 
-\end{column}\begin{column}{0.64\textwidth}
+\end{column}\begin{column}{0.61\textwidth}
 \captionline{源码位置：ipc\_backend.cpp / center()}
 \begin{lstlisting}[language=C++]
 // [1] r_i -> sums(i), c -> total
@@ -301,17 +291,14 @@ for (arma::uword i=0;i<a.n_rows;++i) {
 \begin{columns}[T,onlytextwidth]\begin{column}{0.37\textwidth}
 \step{1} 计算矩阵范数
 \[
-na=\lVert\widetilde A\rVert_F,
-nb=\lVert\widetilde B\rVert_F.
+\begin{gathered}u=\lVert\widetilde A\rVert_F,\\ v=\lVert\widetilde B\rVert_F.\end{gathered}
 \]
 \step{2} 归一化后逐项相乘
 \[
-\widehat r=\sum_{i,j}
-\left(\frac{\widetilde A_{ij}}{na}\right)
-\left(\frac{\widetilde B_{ij}}{nb}\right).
+\widehat r=\sum_{i\ne j}\frac{\widetilde A_{ij}}{u}\,\frac{\widetilde B_{ij}}{v}.
 \]
 
-\end{column}\begin{column}{0.64\textwidth}
+\end{column}\begin{column}{0.61\textwidth}
 \captionline{源码片段；分别来自估计函数和 correlation()}
 \begin{lstlisting}[language=C++]
 // [1] 
@@ -351,7 +338,7 @@ p=1-\Phi(Z).
 $\Phi$：标准正态分布函数。\par
 p 小于预设水平 $\alpha$ 时拒绝 $H_0$。
 
-\end{column}\begin{column}{0.64\textwidth}
+\end{column}\begin{column}{0.61\textwidth}
 \captionline{源码位置：ipc\_test.R / ipc\_test()}
 \begin{lstlisting}[language=R]
 # [1] r_hat -> result$ipc2
@@ -384,9 +371,9 @@ $\mathcal D_1, \mathcal D_2.$
 \\[0.4em]
 \step{2} 筛选变量
 \\[0.4em]
-在筛选样本中计算所有变量对 $(X_j,Y_k)$ 的 IPC，选取最大的 $s$ 对，分别提取其中不重复的 $X$ 和 $Y$ 变量，构成筛选后的两个低维随机向量。
+在筛选样本中计算所有变量对 $(X_j,Y_k)$ 的 IPC 平方估计，选取最大的 $s$ 对，分别提取其中不重复的 $X$ 和 $Y$ 变量，构成筛选后的两个低维随机向量。
 
-\end{column}\begin{column}{0.64\textwidth}
+\end{column}\begin{column}{0.61\textwidth}
 \captionline{源码位置：ipc\_rcv\_test() / one\_fold()}
 \begin{lstlisting}[language=R]
 # [1] 
@@ -405,29 +392,29 @@ selected <- .ipc_screen(
 \note{RCV 用来应对少数相关变量可能被很多无关变量稀释的问题。先看左边表格：在 D1 训练得到列集合 S1，在 D2 评估得到 T1；然后交换。代码[1]只访问 train 行，代码[2]只访问 test 行，正是理论中的分离。two directions 由 first=one\_fold(1L)、second=one\_fold(2L)产生，此处为节省篇幅只展示汇总行。筛选按单变量估计选 s 对，最后对两侧变量分别去重，不应把 s 当成两边的最终维数。p 值仍取标准正态右尾，但 RCV 标准化除以2而不是根号2。来源：Algorithm 1和Theorem 6；两折的渐近性质还需要论文条件。}
 \end{frame}
 
-\begin{frame}[fragile]{IPC-RVC：变量筛选与交叉计算}
-\medskip
-\begin{columns}[T,onlytextwidth]\begin{column}{0.34\textwidth}
+\begin{frame}[fragile]{IPC-RCV：变量筛选与交叉计算}
+\small
+\begin{columns}[T,onlytextwidth]
+\begin{column}{0.37\textwidth}
 \step{3} 交叉计算
 
-\medskip
-$\widehat T_1$：
-在 $\mathcal D_1$ 上筛选变量，
-在 $\mathcal D_2$ 上计算所选变量的 IPC$^2$ 估计。
+$\widehat T_1$：$\mathcal D_1$ 筛选，$\mathcal D_2$ 估计。
 
+$\widehat T_2$：$\mathcal D_2$ 筛选，$\mathcal D_1$ 估计。
+
+估计所选变量的 IPC 平方。
 \medskip
-$\widehat T_2$：
-在 $\mathcal D_2$ 上重新筛选变量，
-在 $\mathcal D_1$ 上计算所选变量的 IPC$^2$ 估计。
-\\[0.4em]
-\step{4} 合并与检验	
+
+\step{4} 合并与检验
 \[
-\widehat T
-=\frac{\widehat T_1+\widehat T_2}{2},
-Z_{\mathrm{RCV}}=\frac{n\widehat T}{2}.
+\begin{aligned}
+\widehat T &= \frac{\widehat T_1+\widehat T_2}{2},\\
+Z_{\mathrm{RCV}} &= \frac{n\widehat T}{2},\\
+p_{\mathrm{RCV}} &= 1-\Phi(Z_{\mathrm{RCV}}).
+\end{aligned}
 \]
-利用标准正态分布计算右尾 $p$ 值。		
-\end{column}\begin{column}{0.63\textwidth}
+\end{column}
+\begin{column}{0.61\textwidth}
 \captionline{源码位置：ipc\_rcv\_test() / one\_fold()}
 \begin{lstlisting}[language=R]
 # [3]
@@ -543,33 +530,51 @@ v_k=\frac{\sqrt{2}\,\operatorname{vec}_{\mathrm{lt}}
 \note{证据见 tests/check_functions.R、results/scale-compatibility.csv 和 results/simulation-full-joint/validation.csv。旧版完整复核采用独立的互异索引求和公式，600次整组尺度诊断覆盖500维模型I、III、IV，各200次。8,000次检验的数据和分割种子均完成核对。}
 \end{frame}
 
-\begin{frame}{性能实测}
+\begin{frame}{ipcHD 0.1.1 包内性能基准}
 \footnotesize
 固定数据、分割和 $s=6$，预热后每组重复 10 次。
-计时覆盖完整 IPC-RCV 调用，单位为 ms。
+表中为完整 IPC-RCV 调用的耗时中位数（ms）。
 \par\medskip
 \centering
-\setlength{\tabcolsep}{3.7pt}
-\begin{tabular}{rrr rrrr}
+\setlength{\tabcolsep}{3.3pt}
+\begin{tabular}{rrr rrrrr}
 \toprule
 $n$ & $p$ & $q$ & 原串行 & \shortstack{缓存\\1 线程}
- & \shortstack{缓存\\4 线程} & \shortstack{分块\\4 线程}\\
+ & \shortstack{缓存\\2 线程} & \shortstack{缓存\\4 线程}
+ & \shortstack{分块\\4 线程}\\
 \midrule
-80  & 20  & 20  & 10.77 & 2.12 & 2.25 & 5.00\\
-150 & 50  & 50  & 195.00 & 9.17 & 9.29 & 47.50\\
-150 & 60  & 100 & 375.00 & 15.00 & 12.50 & 80.00\\
-150 & 100 & 100 & 645.00 & 20.00 & 15.71 & 140.00\\
-240 & 50  & 50  & 405.00 & 20.00 & 17.14 & 80.00\\
+\BenchmarkRows
 \bottomrule
 \end{tabular}
 \par\medskip
 \raggedright
-$n=150,p=q=100$ 时，缓存单线程加速约 32.2 倍，
-4 线程相对缓存单线程再加速约 1.27 倍。
-估算的额外筛选工作区由约 4.24 MiB 降至 0.23 MiB 时，分块耗时升至 140 ms。
+$n=150,p=q=100$ 时，缓存单线程相对原串行快约 \CacheSpeedup{} 倍，
+缓存四线程相对原串行快约 \TotalSpeedup{} 倍。
+分块将估算工作区从 \FullCache{} MiB 降至 \SmallCache{} MiB，耗时升至 \BlockedTime{} ms。
+\note{原串行与全部缓存路径使用同一输入、整组尺度和样本分割。该页对应报告表 2。}
+\end{frame}
+
+\begin{frame}{独立加速原型与包内基准}
+\small
+一维 \texttt{atan} 核与并行构造降低填充开销。
+矩阵乘微内核 \texttt{V3c} 加速评分，大样本切换到 $O(m\log m)$ 的 \texttt{V4b}。
 \par\medskip
-\takeaway{主要收益来自复用角度核。小规模下线程调度开销会抵消并行收益。}
-\note{完整逐次数据、四分位数、实际线程数及预算见 results/benchmark-joint/。报告中的内存数值为缓存和堆的分配估算。基准中的原串行路径也使用整组尺度，确保比较同一统计计算。}
+\centering
+\setlength{\tabcolsep}{5pt}
+\begin{tabular}{lrrr}
+\toprule
+端到端场景（ms） & 原串行 & 包内缓存 4 线程 & 原型 4 线程\\
+\midrule
+$n=150,\ p=q=100$ & 981.63 & 28.97 & 9.26\\
+$n=1200,\ p=q=50$ & --- & 1152.19 & 46.36\\
+\bottomrule
+\end{tabular}
+\par\medskip
+\raggedright
+第一组相对同轮原串行约 106 倍，相对同轮包内缓存约 3.13 倍。
+在 400 组 500 维合成数据上，两者的拒绝判定全部一致。
+四线程纯检验的一轮耗时分别为 159.38 s（包内）和 23.08 s（原型）。
+\note{表中两行来自报告表 4。原型是独立实验代码。400 组合成数据由存档种子重建；各配置只对这批数据计时一轮。}
 \end{frame}
 
 \begin{frame}{模拟设置}
@@ -723,6 +728,15 @@ IPC-RCV 在两个非线性模型中表现出明显功效优势，
 
 
 
+\begin{frame}{适用范围与复现}
+\small
+\begin{itemize}
+  \item 两种检验均使用高维渐近正态校准。模型 I 在 $d=100$ 时，IPC-RCV 的经验一类错误率为 \NullAtHundred{}。
+  \item 成对筛选可能遗漏只通过多变量交互体现的依赖。筛选尺度会改变变量对的排名和功效。
+  \item 仓库 README 提供安装、测试、主模拟和加速实验命令。存档 CSV 可用于重制主要图表。
+\end{itemize}
+\end{frame}
+
 \begin{frame}[plain]
   \centering
   \vfill
@@ -734,286 +748,3 @@ IPC-RCV 在两个非线性模型中表现出明显功效优势，
 
 
 \end{document}
-
-
-
-
-
-
-% \section{验证与实验}
-% \begin{frame}[fragile]{实验设置：分别检验正确性和计算效率}
-% \relax
-
-% \begin{tabularx}{\textwidth}{@{}p{0.19\textwidth}>{\raggedright\arraybackslash}p{0.36\textwidth}Y@{}}
-% \toprule 实验 & 基准与数据设置 & 记录指标\\\midrule
-% 小样本正确性 & 纯 R 互异索引定义式；$n=4,\ldots,8$ & 估计误差、矩阵误差与边界行为。\\
-% 基础估计性能 & 同公式纯 R 与 C++；$n=100,300,1000$，$p=q=5,20,100$ & 时间、误差、内存；保留原始记录。\\
-% RCV 筛选性能 & 固定 $n=200,s=5$；$p=q=10,30,100$ & 筛选耗时；同一 split 的结果一致性。\\
-% 分割随机性 & 同输入采用多个独立 seed & 估计与 p 值在不同分割下的波动。\\\bottomrule
-% \end{tabularx}\par
-% 先预热，再重复测量至少 10 次；核心计时排除编译、生成数据和验证。\par
-% 记录 CPU、RAM、R/包/编译器版本及 BLAS 线程数，保证比较条件一致。
-% \takeaway{以上是待执行方案：正确性脚本已提供；性能计时封装和完整实验记录仍待补齐。}
-
-% \note{这一页按课程要求说明实验如何设计，明确它是计划而不是结果。定义式纯 R 参考只用于小样本，否则四重枚举成本太高。性能比较需要同公式纯 R 版本，避免把代数化简和 C++ 的收益混在一起。选择多个 n 和维数规模，看瓶颈如何增长。预热后重复计时，保存每次记录，再汇总中位数和波动。固定 split 用于比较实现，更换 seed 用于观察分割随机性；两者目的不同。环境和 BLAS 并行度都需要记录，不能只给一张加速倍数图。}
-% \end{frame}
-
-
-\section{R 包实现}
-\
-
-
-
-
-% Continuation of the original fifteen frames. Original source is preserved.
-\begingroup
-\renewcommand{\arraystretch}{1.20}
-
-\begin{frame}[fragile]{实现R 包}
-\small
-\textbf{\texttt{ipcHD}}
-\medskip
-\begin{tabularx}{\textwidth}{@{}p{.34\textwidth}Y@{}}
-\toprule
-对外接口 & 返回内容\\
-\midrule
-\code{ipc_estimate()} & 平方协方差估计、归一化 IPC$^2$ 及实际尺度\\
-\code{ipc_test()} & 标准化统计量、右尾 $p$ 值及样本信息\\
-\code{ipc_rcv_test()} & 两折结果、入选变量对、尺度和线程信息\\
-\bottomrule
-\end{tabularx}
-\medskip
-
-\end{frame}
-
-\begin{frame}{筛选优化}
-\small
-令每折样本量 $m=n/2$，记第 $j$ 个变量的中心化角度核为
-$\widetilde A^{(j)}$。保留其严格下三角，构造
-\[
-u_j=\frac{\sqrt{2}\,\operatorname{vec}_{\triangle}
-              (\widetilde A^{(j)})}{\|\widetilde A^{(j)}\|_F},
-\qquad
-v_k=\frac{\sqrt{2}\,\operatorname{vec}_{\triangle}
-              (\widetilde B^{(k)})}{\|\widetilde B^{(k)}\|_F}.
-\]
-\[
-\widehat{\operatorname{IPC}^{2}}(X_j,Y_k)=u_j^\top v_k,
-\qquad \operatorname{length}(u_j)=\binom m2.
-\]
-\begin{itemize}
-\item 缓存充足时，每折构造 $p+q$ 个核，随后复用这些核完成评分。
-\item 双精度全缓存约需 $8\binom m2(p+q)$ 字节，另计索引和候选堆。
-\item 内存预算较小时分块加载。最小块也放不下时调用串行参考路径。
-\end{itemize}
-\takeaway{缓存降低重复构造成本。全部 $pq$ 个变量对的点积成本仍为 $O(pqm^2)$。}
-\note{实现见 src/ipc_backend.cpp 中 PackedColumns、dot 和 ipc_cpp_screen_cached。中心化核对称且对角线为零，平方范数中的非对角元素出现两次，因此压缩向量乘以根号二。}
-\end{frame}
-
-\begin{frame}{并行实现}
-\small
-\begin{enumerate}
-\item 主线程构造角度核与缓存，OpenMP 将变量对评分分配给多个线程。
-\item 每个线程独立计算分数，并维护本线程排名前 $s$ 的候选堆。
-\item 主线程收集各线程的候选，按分数和变量索引确定全局前 $s$ 对。
-\end{enumerate}
-\medskip
-\begin{block}{为什么合并能够得到全局前 $s$ 对}
-一个候选若在本线程排在第 $s$ 名之后，已有至少 $s$ 个候选排在它前面。
-因此，全局前 $s$ 对必然包含在各线程的前 $s$ 对之中。
-\end{block}
-\begin{itemize}
-\item 相同分数按 $X$ 列号、$Y$ 列号依次升序排列。
-\item 每对内积的求和次序固定，线程数变化后仍可逐项核对结果。
-\end{itemize}
-\note{并行区只处理 C++ 缓冲区和线程局部候选堆。样本分割、R 对象创建及用户中断检查在主线程完成。没有 OpenMP 支持时，以单线程执行。}
-\end{frame}
-
-\begin{frame}{筛选尺度}
-\small
-训练索引记为 $\mathcal I_{\rm tr}$。两种自动筛选尺度为
-\[
-\begin{aligned}
-\text{逐变量}\qquad \sigma_{x,j}^{2}
- &=\operatorname{median}_{i\in\mathcal I_{\rm tr}}X_{ij}^{2},\\
-\text{整组}\qquad \sigma_x^{2}
- &=\operatorname{median}_{i\in\mathcal I_{\rm tr}}
-            \sum_{k=1}^{p}X_{ik}^{2}.
-\end{aligned}
-\]
-$Y$ 侧同样处理。整组尺度在该侧所有边际评分间共用。
-\medskip
-
-\centering
-\begin{tabular}{lrr}
-\toprule
-$d=500$，相同 200 次数据和分割 & 逐变量 & 整组\\
-\midrule
-模型 I 的拒绝率 & 6.0\% & 5.0\%\\
-模型 III 的功效 & 8.0\% & 96.0\%\\
-模型 IV 的功效 & 47.5\% & 90.5\%\\
-\bottomrule
-\end{tabular}
-\par\medskip
-\raggedright
-0.1.1 默认使用整组训练尺度。
-\note{当前接口的 screening\_scale="joint" 为默认值，"marginal" 复现旧版。显式 sigma2\_x/y 对应侧的筛选和留出阶段均使用指定值。对照依据为 results/simulation-full/summary.csv、results/simulation-full-joint/summary.csv，以及 results/pooled-scale-audit/。论文表2对模型III和IV报告的功效分别为88\%和83\%，本项目尚未精确复现这两个数值。}
-\end{frame}
-
-\begin{frame}{独立验证}
-\small
-\begin{tabularx}{\textwidth}{@{}p{.42\textwidth}Y@{}}
-\toprule
-核对范围 & 核对结果\\
-\midrule
-小样本直接枚举 & 核对角度核、U 统计量及归一化估计\\[0.25em]
-旧版完整筛选的独立重算 & 32 折、6,161,600 个候选分数，最大差约 $4.95\times10^{-13}$\\[0.25em]
-两版基础 IPC & 4,000 次结果逐项一致\\[0.25em]
-新版与独立整组尺度诊断 & 600 次高维检验的 $p$ 值逐项一致\\
-\bottomrule
-\end{tabularx}
-\medskip
-重复列、常量列、内存回退、随机数状态及显式尺度均纳入检查。
-\medskip
-\begin{block}{比较条件}
-核对实现时固定数据和分割，逐折比较分数、入选变量对、留出统计量及最终 $p$ 值。
-\end{block}
-\note{证据见 tests/check_functions.R、results/scale-compatibility.csv 和 results/simulation-full-joint/validation.csv。旧版完整复核采用独立的互异索引求和公式，600次整组尺度诊断覆盖500维模型I、III、IV，各200次。8,000次检验的数据和分割种子均完成核对。}
-\end{frame}
-
-\begin{frame}{性能实测}
-\footnotesize
-固定数据、分割和 $s=6$，预热后每组重复 10 次。
-计时覆盖完整 IPC-RCV 调用，单位为 ms。
-\par\medskip
-\centering
-\setlength{\tabcolsep}{3.7pt}
-\begin{tabular}{rrr rrrr}
-\toprule
-$n$ & $p$ & $q$ & 原串行 & \shortstack{缓存\\1 线程}
- & \shortstack{缓存\\4 线程} & \shortstack{分块\\4 线程}\\
-\midrule
-80  & 20  & 20  & 10.77 & 2.12 & 2.25 & 5.00\\
-150 & 50  & 50  & 195.00 & 9.17 & 9.29 & 47.50\\
-150 & 60  & 100 & 375.00 & 15.00 & 12.50 & 80.00\\
-150 & 100 & 100 & 645.00 & 20.00 & 15.71 & 140.00\\
-240 & 50  & 50  & 405.00 & 20.00 & 17.14 & 80.00\\
-\bottomrule
-\end{tabular}
-\par\medskip
-\raggedright
-$n=150,p=q=100$ 时，缓存单线程加速约 32.2 倍，
-4 线程相对缓存单线程再加速约 1.27 倍。
-额外筛选工作区由约 4.24 MiB 降至 0.23 MiB 时，分块耗时升至 140 ms。
-\par\medskip
-\takeaway{主要收益来自复用角度核。小规模下线程调度开销会抵消并行收益。}
-\note{完整逐次数据、四分位数、实际线程数及预算见 results/benchmark-joint/。报告中的内存数值为缓存和堆的分配估算。基准中的原串行路径也使用整组尺度，确保比较同一统计计算。}
-\end{frame}
-
-\begin{frame}{模拟设置}
-\small
-\[
-X\sim N_d(0,\Sigma),\quad
-\Sigma_{jk}=0.5^{|j-k|},\quad
-\varepsilon\sim N_d(0,I_d),\quad \varepsilon\perp X .
-\]
-\medskip
-\centering
-\begin{tabular}{cl}
-\toprule
-模型 & 数据生成\\
-\midrule
-I & $Y_j=\varepsilon_j$\\[0.45em]
-II & $Y_j=X_j\mathbf 1_{\{j\leq3\}}+\varepsilon_j$\\[0.45em]
-III & $Y_j=5X_j^2\mathbf 1_{\{j\leq3\}}+\varepsilon_j$\\[0.45em]
-IV & $Y_j=3\cos(X_j)+\varepsilon_j$\\
-\bottomrule
-\end{tabular}
-\par\medskip
-\raggedright
-$n=150$，$p=q=d$，$d\in\{20,50,100,200,500\}$。
-每格重复 200 次，名义水平为 5\%，筛选数量 $s=6$。
-\par\smallskip
-两种检验共享每次模拟的数据，分割单独设种子。
-\takeaway{模型 II、III 按前三列有信号、其余列为噪声实现。}
-\note{模拟设置和种子见 experiments/simulate_paper.R 及 results/simulation-full-joint/。论文第4.3节模型II、III的公式没有明确第4到10列，当前按正文关于前三个协变量有信号的描述，将其余列设为噪声。模拟共包含4种模型、5组维数、200次重复和2种检验，即8,000次检验调用。}
-\end{frame}
-
-\begin{frame}{功效结果}
-\centering
-\includegraphics[width=.98\linewidth]{slides-assets/nonlinear-power.pdf}
-\par\smallskip
-\small
-$d=500$ 时，稀疏二次模型的功效为 8.5\%（IPC）、
-96.0\%（IPC-RCV），稠密余弦模型为 5.5\%、90.5\%。
-\par\medskip
-\captionline{误差线为 95\% Wilson 区间。各点基于 200 次重复。}
-\note{图由 results/simulation-full-joint/summary.csv 绘制。线性模型II在500维时，IPC和IPC-RCV的功效分别为21.5\%和100\%。报告功效时同时检查下一页的零假设拒绝率。图中IPC-RCV使用0.1.1的整组筛选尺度。}
-\end{frame}
-
-
-
-
-\medskip
-
-
-
-\endgroup
-% End of continuation.
-
-\end{document}
-
-
-\end{frame}
-\end{document}
-
-begin{frame}[fragile]{实验设置}
-\relax
-
-\begin{tabularx}{\textwidth}{@{}p{0.19\textwidth}>{\raggedright\arraybackslash}p{0.36\textwidth}Y@{}}
-\toprule 实验 & 基准与数据设置 & 记录指标\\\midrule
-小样本正确性 & 纯 R 互异索引定义式；$n=4,\ldots,8$ & 估计误差、矩阵误差与边界行为。\\
-基础估计性能 & 同公式纯 R 与 C++；$n=100,300,1000$，$p=q=5,20,100$ & 时间、误差、内存；保留原始记录。\\
-RCV 筛选性能 & 固定 $n=200,s=5$；$p=q=10,30,100$ & 筛选耗时；同一 split 的结果一致性。\\
-分割随机性 & 同输入采用多个独立 seed & 估计与 p 值在不同分割下的波动。\\\bottomrule
-\end{tabularx}
-\note{这一页按课程要求说明实验如何设计，明确它是计划而不是结果。定义式纯 R 参考只用于小样本，否则四重枚举成本太高。性能比较需要同公式纯 R 版本，避免把代数化简和 C++ 的收益混在一起。选择多个 n 和维数规模，看瓶颈如何增长。预热后重复计时，保存每次记录，再汇总中位数和波动。固定 split 用于比较实现，更换 seed 用于观察分割随机性；两者目的不同。环境和 BLAS 并行度都需要记录，不能只给一张加速倍数图。}
-\end{frame}
-
-\section{总结}
-
-\begin{frame}{总结与局限}
-\small
-\begin{block}{项目完成情况}
-\begin{enumerate}
-  \item 实现并验证 IPC 估计、基础检验和 IPC-RCV 检验的 R 包接口。
-  \item 通过角度核缓存和 OpenMP 并行提高变量对筛选效率；$n=150,p=q=100$ 时，缓存 4 线程相对参考串行实现约快 41 倍。
-  \item 在本次高维模拟中，IPC-RCV 对多种线性与非线性依赖关系具有更高检验功效。
-\end{enumerate}
-\end{block}
-\medskip
-\textbf{需要保留的局限：}
-\begin{itemize}
-  \item \textbf{有限样本校准：}模型 I 在 $d=100$ 时，IPC/IPC-RCV 的拒绝率分别为 4\%/9\%，后者高于名义 5\%。
-  \item \textbf{复现差异：}论文部分功效数值尚未精确复现；筛选尺度需要明确记录。
-  \item \textbf{性能边界：}线程与分块有额外开销，小规模问题未必从并行中受益。
-\end{itemize}
-\takeaway{项目同时验证了数值一致性、计算加速与实际检验表现，也明确了有限样本和复现方面的限制。}
-\note{总结强调三点：功能完成、计算加速、统计有效。具体的线程加速不能与缓存整体加速混淆，四线程相比缓存单线程为1.27倍，而不是41倍。模型I为独立数据，d=100的9\%拒绝率说明某些有限样本设置可能偏离5\%标称水平。本次模拟不意味着对所有分布都保证更高功效。}
-\end{frame}
-
-\begin{frame}{实现与评价路线}
-\small
-\begin{block}{项目目标}
-将改进投影相关（IPC）实现为可复用的 R 包，并分别检查\textbf{计算正确性、运行效率和统计表现}。
-\end{block}
-\medskip
-\begin{enumerate}
-  \item \textbf{R 包实现：}实现 IPC 估计、基础独立性检验和 IPC-RCV 检验。
-  \item \textbf{计算优化：}缓存重复使用的角度核，利用 OpenMP 并行筛选变量对。
-  \item \textbf{独立验证与基准：}固定数据与分割核对数值结果，再测量时间和内存。
-  \item \textbf{统计模拟：}设定独立、线性与非线性模型，比较筛选尺度和检验效果。
-\end{enumerate}
-
-\note{前面已经介绍了三个函数的统计定义和代码流程。这里转向项目交付与实验评价。我们的报告不将计算加速与统计功效混为一谈：数值正确性使用独立的参考计算核对；速度使用固定数据的基准；统计能力使用多种模型的重复模拟。}
-\end{frame}

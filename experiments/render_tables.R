@@ -1,6 +1,9 @@
-# Run from the repository root after completing the benchmark and full simulation.
-bench <- read.csv("results/benchmark-joint/summary.csv")
-sim_dir <- "results/simulation-full-joint"
+# Run from the repository root, using archived or freshly generated results.
+args <- commandArgs(trailingOnly = TRUE)
+if (length(args) > 2L) stop("Usage: Rscript experiments/render_tables.R [benchmark-dir] [simulation-dir]")
+bench_dir <- if (length(args) >= 1L) args[[1L]] else "results/benchmark-joint"
+sim_dir <- if (length(args) >= 2L) args[[2L]] else "results/simulation-full-joint"
+bench <- read.csv(file.path(bench_dir, "summary.csv"))
 sim <- read.csv(file.path(sim_dir, "summary.csv"))
 raw <- read.csv(file.path(sim_dir, "raw_results.csv"))
 old <- read.csv("results/simulation-full/summary.csv")
@@ -63,25 +66,26 @@ writeLines(c("% Generated with experiments/render_tables.R.", rows("BenchmarkRow
   macro("OldDenseRCV",sprintf("%.1f\\%%",subset(old,method=="IPC-RCV"&model=="IV"&d==500)$rate*100))
 ), "report/tables.tex", useBytes=TRUE)
 
-# Use a shared legend and expand the scale for empirical size in the first panel.
-plot_results <- function() {
+# Draw the full report figure and its two presentation panels from the same data.
+plot_results <- function(path, models, width, height) {
   pdf_device <- if (capabilities("cairo")) grDevices::cairo_pdf else grDevices::pdf
-  pdf_device("report/power.pdf", width=8.5, height=6.4)
+  pdf_device(path, width=width, height=height)
   on.exit(dev.off(), add=TRUE)
-  layout(matrix(c(1,2,3,4,5,5), ncol=2, byrow=TRUE), heights=c(1,1,0.16))
+  plots <- matrix(seq_along(models), ncol=2, byrow=TRUE)
+  layout(rbind(plots, rep(length(models)+1L, 2L)),
+         heights=c(rep(1, nrow(plots)), 0.17))
   par(mar=c(3.5,4,2,0.8), mgp=c(2.3,0.7,0), las=1)
   palette <- c(IPC="#2457A7", "IPC-RCV"="#B4491A")
-  labels <- c("I: Independence", "II: Sparse linear", "III: Sparse nonlinear",
-              "IV: Dense nonlinear")
+  labels <- c(I="I: Independence", II="II: Sparse linear",
+              III="III: Sparse nonlinear", IV="IV: Dense nonlinear")
   dimensions <- sort(unique(sim$d))
-  for (i in seq_along(labels)) {
-    model_id <- c("I","II","III","IV")[i]
+  for (model_id in models) {
     plot(range(dimensions)+c(-12,12),
-         if (i==1L) c(0,max(0.13,max(null$ci95_high)*1.04)) else c(0,1),
-         type="n", xlab="Dimension d", ylab=if (i==1L) "Empirical size" else "Power",
-         main=labels[i], xaxt="n")
+         if (model_id=="I") c(0,max(0.13,max(null$ci95_high)*1.04)) else c(0,1),
+         type="n", xlab="Dimension d", ylab=if (model_id=="I") "Empirical size" else "Power",
+         main=labels[[model_id]], xaxt="n")
     axis(1, at=dimensions[c(1,3,4,5)])
-    if (i==1L) abline(h=0.05, lty=3, col="gray45")
+    if (model_id=="I") abline(h=0.05, lty=3, col="gray45")
     for (j in seq_along(palette)) {
       series <- subset(sim, model==model_id & method==names(palette)[j])
       x <- series$d+c(-3,3)[j]
@@ -91,7 +95,15 @@ plot_results <- function() {
   }
   par(mar=rep(0,4))
   plot.new()
-  legend("center",legend=c(names(palette),"Nominal size"),col=c(palette,"gray45"),
-         lty=c(1,1,3),pch=c(16,17,NA),horiz=TRUE,bty="n")
+  if ("I" %in% models) {
+    legend("center", legend=c(names(palette),"Nominal size"), col=c(palette,"gray45"),
+           lty=c(1,1,3), pch=c(16,17,NA), horiz=TRUE, bty="n")
+  } else {
+    legend("center", legend=names(palette), col=palette, lty=1, pch=c(16,17),
+           horiz=TRUE, bty="n")
+  }
 }
-plot_results()
+
+plot_results("report/power.pdf", c("I","II","III","IV"), 8.5, 6.4)
+plot_results("report/slides-assets/nonlinear-power-top.pdf", c("I","II"), 8.5, 3.45)
+plot_results("report/slides-assets/nonlinear-power-bottom.pdf", c("III","IV"), 8.5, 3.45)

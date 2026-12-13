@@ -5,18 +5,20 @@ suppressPackageStartupMessages({
   library(Rcpp)
 })
 
-root <- "D:/2024zhang_zhu2/2024zhang_zhu/accel-process"
-out3 <- file.path(root, "results/stage3")
-out4 <- file.path(root, "results/stage4")
+source("experiments/acceleration/paths.R")
+results_dir <- acceleration_results_dir("results/acceleration-rerun")
+out3 <- file.path(results_dir, "stage3")
+out4 <- file.path(results_dir, "stage4")
+dir.create(out3, recursive = TRUE, showWarnings = FALSE)
 dir.create(out4, recursive = TRUE, showWarnings = FALSE)
 
 Sys.setenv(PKG_CXXFLAGS = "-O2 -fopenmp", PKG_LIBS = "-fopenmp")
-sourceCpp(file.path(root, "scripts/stage0_profile.cpp"))
+sourceCpp(file.path(acceleration_source_dir, "stage0_profile.cpp"))
 
 Sys.setenv(PKG_CXXFLAGS = "-O3 -march=native -fopenmp", PKG_LIBS = "-fopenmp")
-sourceCpp(file.path(root, "scripts/stage2_v3_gemm.cpp"))
-sourceCpp(file.path(root, "scripts/stage3_v4_nlogn.cpp"))
-sourceCpp(file.path(root, "scripts/stage4_estimate.cpp"), rebuild = TRUE)
+sourceCpp(file.path(acceleration_source_dir, "stage2_v3_gemm.cpp"))
+sourceCpp(file.path(acceleration_source_dir, "stage3_v4_nlogn.cpp"))
+sourceCpp(file.path(acceleration_source_dir, "stage4_estimate.cpp"), rebuild = TRUE)
 
 # --- Part A: Fine crossover sweep n in {350, 400, 450, 500} (p=q=50, threads=4) ---
 cat("=== Part A: Fine crossover sweep n = 350, 400, 450, 500 ===\n")

@@ -1,22 +1,23 @@
-# Stage 9: Real-World 500-dim 200-Rep Simulation Validation (Model I & Model III, 400 IPC-RCV calls)
+# Stage 9: Synthetic 500-dim 200-Rep Simulation Validation (Model I & Model III, 400 IPC-RCV calls)
 # Uses exact archived data_seed and split_seed from ipcHD/results/simulation-full-joint/raw_results.csv!
 suppressPackageStartupMessages({
   library(ipcHD)
   library(Rcpp)
 })
 
-root <- "D:/2024zhang_zhu2/2024zhang_zhu/accel-process"
-out_dir <- file.path(root, "results/stage9")
+source("experiments/acceleration/paths.R")
+results_dir <- acceleration_results_dir("results/acceleration-rerun")
+out_dir <- file.path(results_dir, "stage9")
 dir.create(out_dir, recursive = TRUE, showWarnings = FALSE)
 RNGkind("Mersenne-Twister", "Inversion", "Rejection")
 
 Sys.setenv(PKG_CXXFLAGS = "-O2 -fopenmp", PKG_LIBS = "-fopenmp")
-sourceCpp(file.path(root, "scripts/stage0_profile.cpp"))
+sourceCpp(file.path(acceleration_source_dir, "stage0_profile.cpp"))
 Sys.setenv(PKG_CXXFLAGS = "-O3 -march=native -fopenmp", PKG_LIBS = "-fopenmp")
-sourceCpp(file.path(root, "scripts/stage8_unified_engine.cpp"))
+sourceCpp(file.path(acceleration_source_dir, "stage8_unified_engine.cpp"))
 
 # Load exact archived 500-dim Model I & Model III IPC-RCV records (400 trials)
-arch_path <- "D:/2024zhang_zhu2/2024zhang_zhu/ipcHD/results/simulation-full-joint/raw_results.csv"
+arch_path <- "results/simulation-full-joint/raw_results.csv"
 arch <- read.csv(arch_path)
 trials <- subset(arch, d == 500L & method == "IPC-RCV" & model %in% c("I", "III"))
 trials <- trials[order(trials$model, trials$replicate), ]
@@ -33,43 +34,9 @@ gen_data <- function(model_id, data_seed) {
   if (model_id == "III") y[, 1:3] <- 5 * x[, 1:3]^2 + y[, 1:3]
   list(x = x, y = y)
 }
-# Exact same split generation as ipcHD (sample.int / rep(1:2) with seed)
-# Let's check exact split logic from ipcHD::ipc_rcv_test by reading split from a single test call,
-# OR call ipcHD's internal .ipc_split! Let's use ipcHD:::.ipc_make_split or pass seed via exact logic!
-# Even cleaner: inspect ipcHD:::ipc_rcv_test's split once or extract split cleanly:
-make_split_exact <- function(n, split_seed) {
-  old <- if (exists(".Random.seed", envir = .GlobalEnv, inherits = FALSE))
-    get(".Random.seed", envir = .GlobalEnv) else NULL
-  on.exit({
-    if (is.null(old)) {
-      if (exists(".Random.seed", envir = .GlobalEnv, inherits = FALSE))
-        rm(".Random.seed", envir = .GlobalEnv)
-    } else assign(".Random.seed", old, envir = .GlobalEnv)
-  }, add = TRUE)
-  set.seed(split_seed)
-  # Match ipcHD R/ipc_helpers.R exact split generation:
-  ipcHD:::ipc_split_labels(n, split_seed)
-}
-
-# Verify split function name in ipcHD namespace dynamically
-ns_fns <- ls(asNamespace("ipcHD"), all.names = TRUE)
-cat("ipcHD internal split helper candidates:", grep("split", ns_fns, value = TRUE), "\n")
-
-# Extract exact split directly from a 1-trial dry run vs archived p_value!
-get_split_fn <- function() {
-  for (cand in grep("split", ns_fns, value = TRUE)) {
-    fn <- get(cand, envir = asNamespace("ipcHD"))
-    if (is.function(fn)) {
-      fml <- names(formals(fn))
-      if (length(fml) >= 2L && "n" %in% fml && "seed" %in% fml) return(fn)
-    }
-  }
-  stop("Split helper not found")
-}
-split_helper <- get_split_fn()
-
+# Use the same split generator as ipcHD 0.1.1 for the archived seeds.
 ipc_rcv_fast_with_seed <- function(x, y, s, split_seed, threads) {
-  split <- split_helper(nrow(x), seed = split_seed, split = NULL)
+  split <- ipcHD:::.ipc_split(nrow(x), seed = split_seed, split = NULL)
   n <- nrow(x); p <- ncol(x); q <- ncol(y)
   one_fold <- function(tr_lab) {
     tr <- which(split == tr_lab); te <- which(split != tr_lab)
@@ -87,8 +54,7 @@ ipc_rcv_fast_with_seed <- function(x, y, s, split_seed, threads) {
   list(statistic = z, p.value = stats::pnorm(z, lower.tail = FALSE))
 }
 
-# Pre-generate all 400 datasets outside timed loop? No — in real simulations data generation is tiny
-# (~1.5 ms/trial), let's measure BOTH pure-test wall time (excluding data gen) AND total wall time!
+# Time data generation once, then run each configuration on the same datasets.
 cat("Pre-generating 400 (500-dim) datasets matching archived seeds...\n")
 t_gen0 <- now_ms()
 datasets <- vector("list", 400L)
@@ -150,6 +116,11 @@ val_df <- data.frame(
   diff_a8_vs_arch = abs(p_a8 - trials$p_value),
   diff_v0_vs_arch = abs(p_v0 - trials$p_value)
 )
+stopifnot(all((p_v0 < 0.05) == trials$reject),
+          all(val_df$a4_reject == trials$reject),
+          all(val_df$a8_reject == trials$reject),
+          max(val_df$diff_v0_vs_arch, val_df$diff_a4_vs_arch,
+              val_df$diff_a8_vs_arch) < 1e-11)
 write.csv(val_df, file.path(out_dir, "real_sim_validation.csv"), row.names = FALSE)
 
 tim_df <- data.frame(

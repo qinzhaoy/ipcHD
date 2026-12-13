@@ -6,15 +6,16 @@ suppressPackageStartupMessages({
   library(Rcpp)
 })
 
-root <- "D:/2024zhang_zhu2/2024zhang_zhu/accel-process"
-out_dir <- file.path(root, "results/stage8")
+source("experiments/acceleration/paths.R")
+results_dir <- acceleration_results_dir("results/acceleration-rerun")
+out_dir <- file.path(results_dir, "stage8")
 dir.create(out_dir, recursive = TRUE, showWarnings = FALSE)
 
 Sys.setenv(PKG_CXXFLAGS = "-O2 -fopenmp", PKG_LIBS = "-fopenmp")
-sourceCpp(file.path(root, "scripts/stage0_profile.cpp"))
+sourceCpp(file.path(acceleration_source_dir, "stage0_profile.cpp"))
 
 Sys.setenv(PKG_CXXFLAGS = "-O3 -march=native -fopenmp", PKG_LIBS = "-fopenmp")
-sourceCpp(file.path(root, "scripts/stage8_unified_engine.cpp"), rebuild = TRUE)
+sourceCpp(file.path(acceleration_source_dir, "stage8_unified_engine.cpp"), rebuild = TRUE)
 
 # Complete end-to-end R wrapper matching ipcHD::ipc_rcv_test semantics
 ipc_rcv_test_fast <- function(x, y, s = NULL, split = NULL, threads = 4L,
@@ -74,6 +75,7 @@ for (i in seq_len(nrow(e_grid))) {
 e_raw <- do.call(rbind, e_rows)
 e_med <- aggregate(total_ms ~ n + p + variant, data = e_raw, FUN = median)
 e_med <- e_med[order(e_med$n, e_med$p, e_med$variant), ]
+write.csv(e_raw, file.path(out_dir, "e2_vs_e3_raw.csv"), row.names = FALSE)
 write.csv(e_med, file.path(out_dir, "e2_vs_e3_summary.csv"), row.names = FALSE)
 print(e_med, row.names = FALSE)
 
@@ -124,7 +126,11 @@ for (gi in seq_len(nrow(b_grid))) {
   }
   reps <- if (g$n >= 1200L) 6L else 10L
 
-  # Warm-up
+  # Warm up each timed implementation.
+  if ("V0_reference_1t" %in% variants) {
+    invisible(ipc_rcv_test(x, y, s = s, split = split, threads = 1L,
+                           screening = "reference", screening_scale = "joint"))
+  }
   invisible(ipc_rcv_test(x, y, s = s, split = split, threads = th, screening = "cached", screening_scale = "joint"))
   invisible(ipc_rcv_test_fast(x, y, s = s, split = split, threads = th, fuse_acos = best_fuse))
 

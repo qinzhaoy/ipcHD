@@ -53,6 +53,8 @@ fit$details$screening_scale
 
 ## 复现实验
 
+### 包内基准与模拟
+
 安装后在项目根目录执行。指定新的输出目录可以保留已有结果。
 
 ```sh
@@ -65,9 +67,23 @@ Rscript experiments/simulate_paper.R full 4 results/simulation-full-new
 
 模拟脚本使用完全合成的数据。`full` 使用论文第 4.3 节的五组维数及每组 200 次重复，`course` 使用前四组维数，`quick` 用于检查执行。模拟报告两种 IPC 检验的拒绝率、Monte Carlo 标准误和 Wilson 区间。模型 II、III 按前 3 列有信号、其余为噪声解释，筛选数量取正文明确报告的 `s = 6`。完整模拟包含 4 种模型、5 组维数及 8,000 次检验调用。同一配置可从保留的原始记录续跑，脚本核对已安装包、脚本及设置的指纹。
 
-0.1.1 默认整组尺度的基准和完整模拟位于 `results/benchmark-joint/`、`results/simulation-full-joint/`。在仓库根目录运行 `Rscript experiments/render_tables.R` 可从这些记录生成 LaTeX 表格数据和图，再在 `report/` 用 XeLaTeX 分别编译 `report.tex` 和 `slides.tex`。旧版逐变量尺度记录位于 `results/benchmark/`、`results/simulation-full/`，供追溯对照。重新运行请用新结果目录。
+0.1.1 默认整组尺度的基准和完整模拟位于 `results/benchmark-joint/`、`results/simulation-full-joint/`。旧版逐变量尺度汇总位于 `results/simulation-full/`，用于尺度对照。以下命令核对存档中的 8,000 条记录，并重建报告的表 2–3、图 1 及展示的功效图。
 
-完整模拟重跑后，运行 `Rscript experiments/validate_scale_revision.R`，可核对 8,000 次检验的数据及分割种子、4,000 次基础 IPC 结果，以及 600 次 500 维新默认 IPC-RCV 结果与先前独立尺度诊断的一致性。验证汇总保存到 `results/simulation-full-joint/validation.csv`。在本次 200 次重复中，100 维 IPC-RCV 的经验一类错误率为 9%，显示了有限样本正态校准的偏差。0.1.1 的包检查记录见 `results/package-check-0.1.1.txt`。
+```sh
+Rscript experiments/validate_scale_revision.R
+Rscript experiments/render_tables.R
+```
+
+如果已经运行上面写入新目录的基准和完整模拟，可显式选择新结果。重新制表会更新报告和展示所用的图表文件。
+
+```sh
+Rscript experiments/validate_scale_revision.R results/simulation-full-new
+Rscript experiments/render_tables.R results/benchmark-new results/simulation-full-new
+```
+
+验证汇总写入所选模拟目录下的 `validation.csv`。核对内容包括 8,000 条记录的数据及分割种子、4,000 条基础 IPC 结果，以及 600 条 500 维 IPC-RCV 结果与独立尺度诊断的一致性。完整主模拟在报告所列机器上用 4 个评分线程约需 3.8 分钟。0.1.1 的包检查见 `results/package-check-0.1.1.txt`。
+
+### 筛选尺度核查
 
 以下核查保留了旧版尺度的分析过程。旧版在模型 III、$d=500$ 时的 IPC-RCV 经验功效为 8.0%，论文表 2 为 88%。运行 `Rscript experiments/diagnose_screening.R` 可重做漏选诊断和一个高维样本的原串行核对，脚本显式使用 `screening_scale="marginal"`。诊断逐折记录真实匹配分数、前六名的最低分、真实信号入选情况和已知信号时的留出检验结果，记录见 `results/screening-diagnosis/`。
 
@@ -85,9 +101,59 @@ Rscript experiments/simulate_paper.R full 4 results/simulation-full-new
 
 整组尺度结果与论文表 2 的模型 III 88%、模型 IV 83% 仍有差距。2026 年 11 月 20 日查阅期刊目录和作者主页时，期刊补充材料入口返回访问错误，未取得作者原始实验代码。检索到的第三方 `Chia202/projCorr` 项目声明按正文重建方法，其作者与论文作者不同，采用逐变量尺度，未提供可确认原始实验设置的证据。此处对照结果用于定位差异，作者的实际尺度约定仍待核实。[期刊目录](https://academic.oup.com/biomet/issue/111/3) · [作者主页](https://zhangyaowucp.github.io/) · [第三方实现说明](https://github.com/Chia202/projCorr/blob/c2d751c1f5e91647260084beed465ab3e8233896/README.md)
 
-### 进一步加速探索实验（基准对比）
+### 独立加速原型
 
-以已验证的 `ipcHD 0.1.1` 为基准，仓库中另保留了独立开展的进一步加速原型与消融实验（见 `experiments/acceleration/` 与 `results/acceleration/`，不改变 `ipcHD 0.1.1` 包源码），覆盖一维 `atan` 核与无零初始化、$K$-分块 $4\times 3$ AVX2/FMA 矩阵乘微内核、Huo–Székely $O(m\log m)$ 算法与二维交叉边界、多维对称 `ipc_estimate()` 优化及 500 维 400 次真实模拟端到端对比，完整实验计划、动态调整记录与原始数据见 `experiments/acceleration/00_experiment_plan.md` 与 `01_progress_log.md`，对应报告第 8 节与图 2、表 4。
+包内缓存和 OpenMP 评分对应报告表 2，独立原型对应报告第 8 节、图 2 和表 4。原型包含一维 `atan` 核、AVX2/FMA 矩阵乘微内核和 Huo–Székely 的 $O(m\log m)$ 筛选。第 7 阶段比较两种原型的分派边界，并在单独的 40 MiB 预算实验中记录工作区和耗时，第 8 阶段比较完整检验，第 9 阶段从主模拟存档的种子重建 400 组 500 维合成数据并逐次核对结果。第 9 阶段的耗时是每个配置对该批数据的一轮测量。
+
+**从存档重制加速图表**。在仓库根目录运行以下命令。第一个脚本生成 `report/accel_table_rows.tex` 和 `report/accel_summary.pdf`，后两个在存档目录下生成各阶段的诊断图。
+
+```sh
+Rscript experiments/acceleration/render_report_accel_fig.R
+Rscript experiments/acceleration/stage5_plots.R
+Rscript experiments/acceleration/stage9_plots.R
+```
+
+**重新运行第 7–9 阶段**。先安装 `ipcHD 0.1.1`，再在仓库根目录执行。原型需要支持 OpenMP 和 `-march=native` 的 GCC 工具链，复查 AVX2/FMA 的实测性能需要支持这些指令的 CPU。存档环境为 Intel Core Ultra 9 285H、Windows 11、R 4.6.1、Rtools 4.5、GCC 14.3.0，使用系统默认参考版 Rblas。第 7 阶段网格中最大的一份角度核缓存约 857 MiB，运行时另需矩阵和 R 进程的内存。存档中第 9 阶段三种配置的纯检验时间依次约为 159、23 和 24 秒，另外执行一次共享数据生成及编译。
+
+```powershell
+$env:IPCHD_ACCEL_RESULTS = "results/acceleration-rerun"
+$env:OMP_DYNAMIC = "FALSE"
+$env:OPENBLAS_NUM_THREADS = "1"
+$env:MKL_NUM_THREADS = "1"
+$env:VECLIB_MAXIMUM_THREADS = "1"
+Rscript experiments/acceleration/stage7_2d_crossover.R
+Rscript experiments/acceleration/stage7_lowmem.R
+Rscript experiments/acceleration/stage8_e2e_adaptive.R
+Rscript experiments/acceleration/stage9_real_sim.R
+Rscript experiments/acceleration/render_report_accel_fig.R
+Remove-Item Env:IPCHD_ACCEL_RESULTS
+```
+
+实验脚本默认把新结果写至 `results/acceleration-rerun/`，绘图脚本默认读取 `results/acceleration/`。设置 `IPCHD_ACCEL_RESULTS` 后，两类脚本使用指定的同一个目录。第 9 阶段读取随项目交付的 `results/simulation-full-joint/raw_results.csv` 获取固定种子。用新结果制表后，报告和展示中的存档耗时解读需同步更新。
+
+如需重跑早期消融，在上述相同环境下执行下列命令。绘制新一轮的六张诊断图时，应在同一输出目录中备齐第 0–9 阶段记录，再运行 `stage5_plots.R` 和 `stage9_plots.R`。
+
+```sh
+Rscript experiments/acceleration/stage0_profile.R
+Rscript experiments/acceleration/stage1_v1_v2.R O2
+Rscript experiments/acceleration/stage1_v1_v2.R O3native
+Rscript experiments/acceleration/stage2_v3_gemm.R
+Rscript experiments/acceleration/stage3_v4_nlogn.R
+Rscript experiments/acceleration/stage4_estimate.R
+Rscript experiments/acceleration/stage6_v3_tuning.R O2portable
+Rscript experiments/acceleration/stage6_v3_tuning.R O3native
+```
+
+### 编译报告和展示稿
+
+从仓库根目录使用存档生成报告和展示的图表，再在 `report/` 运行 XeLaTeX。以下命令需要 TeX Live、`latexmk` 和 `ctex` 所用的中文字体。仓库版本的展示入口为 `report/slides.tex`。
+
+```sh
+Rscript experiments/render_tables.R
+Rscript experiments/acceleration/render_report_accel_fig.R
+cd report
+latexmk -xelatex -interaction=nonstopmode -halt-on-error report.tex slides.tex
+```
 
 ## 项目成员、分工、来源与 AI 使用声明
 

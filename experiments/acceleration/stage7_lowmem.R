@@ -1,13 +1,14 @@
 suppressPackageStartupMessages({ library(ipcHD); library(Rcpp) })
-root <- "D:/2024zhang_zhu2/2024zhang_zhu/accel-process"
-med <- read.csv(file.path(root, "results/stage7/grid2d_summary.csv"))
+source("experiments/acceleration/paths.R")
+results_dir <- acceleration_results_dir("results/acceleration-rerun")
+med <- read.csv(file.path(results_dir, "stage7/grid2d_summary.csv"))
 cat("=== V4a_ld vs V4b_fast at p=50 ===\n")
 print(subset(med, p == 50 & variant %in% c("V4a_ld", "V4b_fast"))[, c("n","variant","fill_ms","score_ms","total_screen_ms")], row.names = FALSE)
 
 Sys.setenv(PKG_CXXFLAGS = "-O2 -fopenmp", PKG_LIBS = "-fopenmp")
-sourceCpp(file.path(root, "scripts/stage0_profile.cpp"))
+sourceCpp(file.path(acceleration_source_dir, "stage0_profile.cpp"))
 Sys.setenv(PKG_CXXFLAGS = "-O3 -march=native -fopenmp", PKG_LIBS = "-fopenmp")
-sourceCpp(file.path(root, "scripts/stage7_2d_crossover.cpp"))
+sourceCpp(file.path(acceleration_source_dir, "stage7_2d_crossover.cpp"))
 
 set.seed(73001L); n <- 600L; p <- 100L
 x <- matrix(rnorm(n * p), n, p); y <- matrix(rnorm(n * p), n, p)
@@ -35,10 +36,9 @@ for (r in 1:6) {
   )
 }
 lm_df <- do.call(rbind, lm_rows)
-write.csv(lm_df, file.path(root, "results/stage7/low_memory_40mb.csv"), row.names = FALSE)
+write.csv(lm_df, file.path(results_dir, "stage7/low_memory_40mb.csv"), row.names = FALSE)
 cat("\n=== Low-Memory Budget Test: n=600, p=q=100, budget=40 MiB ===\n")
-cat(sprintf("V0 blocked (budget=40 MiB, extra=%.2f MiB): median = %.2f ms\n",
+cat(sprintf("V0 complete test (extra workspace %.2f MiB): median = %.2f ms\n",
             median(lm_df$v0_extra_mb), median(lm_df$v0_blocked_40mb_ms)))
-cat(sprintf("V4b O(m log m) (used=%.2f MiB):            median = %.2f ms (%.1fx faster!)\n",
-            median(lm_df$v4b_mem_mb), median(lm_df$v4b_ms),
-            median(lm_df$v0_blocked_40mb_ms) / median(lm_df$v4b_ms)))
+cat(sprintf("V4b two-fold screening (workspace %.2f MiB): median = %.2f ms\n",
+            median(lm_df$v4b_mem_mb), median(lm_df$v4b_ms)))

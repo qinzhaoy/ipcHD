@@ -4,13 +4,14 @@ suppressPackageStartupMessages({
   library(Rcpp)
 })
 
-root <- "D:/2024zhang_zhu2/2024zhang_zhu/accel-process"
-out_dir <- file.path(root, "results/stage0")
+source("experiments/acceleration/paths.R")
+results_dir <- acceleration_results_dir("results/acceleration-rerun")
+out_dir <- file.path(results_dir, "stage0")
 dir.create(out_dir, recursive = TRUE, showWarnings = FALSE)
 
 # Compile instrumented V0 replica with identical -O2 flags as ipcHD 0.1.1
 Sys.setenv(PKG_CXXFLAGS = "-O2 -fopenmp", PKG_LIBS = "-fopenmp")
-sourceCpp(file.path(root, "scripts/stage0_profile.cpp"), rebuild = TRUE)
+sourceCpp(file.path(acceleration_source_dir, "stage0_profile.cpp"), rebuild = TRUE)
 
 make_case <- function(n, p, q, seed = 20261212L) {
   set.seed(seed)

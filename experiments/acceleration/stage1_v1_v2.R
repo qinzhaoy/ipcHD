@@ -9,16 +9,17 @@ args <- commandArgs(trailingOnly = TRUE)
 build_tag <- if (length(args) >= 1L) args[1L] else "O2"
 cxx_flags <- if (build_tag == "O3native") "-O3 -march=native -fopenmp" else "-O2 -fopenmp"
 
-root <- "D:/2024zhang_zhu2/2024zhang_zhu/accel-process"
-out_dir <- file.path(root, "results/stage1")
+source("experiments/acceleration/paths.R")
+results_dir <- acceleration_results_dir("results/acceleration-rerun")
+out_dir <- file.path(results_dir, "stage1")
 dir.create(out_dir, recursive = TRUE, showWarnings = FALSE)
 
 # Load V0 clock + profiler (-O2, matching ipcHD 0.1.1) and Stage 1 prototype
 Sys.setenv(PKG_CXXFLAGS = "-O2 -fopenmp", PKG_LIBS = "-fopenmp")
-sourceCpp(file.path(root, "scripts/stage0_profile.cpp"))
+sourceCpp(file.path(acceleration_source_dir, "stage0_profile.cpp"))
 
 Sys.setenv(PKG_CXXFLAGS = cxx_flags, PKG_LIBS = "-fopenmp")
-sourceCpp(file.path(root, "scripts/stage1_v1_v2.cpp"), rebuild = TRUE)
+sourceCpp(file.path(acceleration_source_dir, "stage1_v1_v2.cpp"), rebuild = TRUE)
 
 make_case <- function(n, p, q, seed) {
   set.seed(seed)

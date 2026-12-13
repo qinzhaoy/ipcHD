@@ -16,3 +16,6 @@ report/*.vrb
 report/*.toc
 report/*.synctex.gz
 report/*.xdv
+
+/results/acceleration-rerun/
+/results/acceleration/figures/
