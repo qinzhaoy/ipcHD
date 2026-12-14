@@ -176,5 +176,5 @@ latexmk -xelatex -interaction=nonstopmode -halt-on-error report.tex slides.tex
 
 ### 仓库信息
 
-- **GitHub 仓库链接**：待上传公开仓库后补全
-- **最终提交 Commit ID**：待推送最终版本后补全
+- **GitHub 仓库链接**：<https://github.com/qinzhaoy/ipcHD>
+- **最终提交 Commit ID**：`53b4698`（代码、实验与报告定稿提交；其后仅于 `main` 分支补充本节仓库链接与 Commit ID 说明）
